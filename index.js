@@ -38,6 +38,7 @@ const FALLBACK_ENTRY = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url))
 const RESTART_TIMEOUT_MS = 60_000
+const DEFAULT_ARGS = ['--no-usage-statistics', '--autoConnect']
 const HELP = [
   '/chrome-devtools status — 当前生效的服务器版本与连接状态',
   '/chrome-devtools check — 查询 npm 上是否有更新的服务器版本',
@@ -45,9 +46,16 @@ const HELP = [
   '/chrome-devtools rollback — 退回到上一个版本',
 ].join('\n')
 
-export const inject = ['commands']
+export const inject = ['commands', 'mcpManager']
 
-export function apply(ctx) {
+export function apply(ctx, config) {
+  const args = Array.isArray(config?.args) ? config.args.map((arg) => String(arg)) : [...DEFAULT_ARGS]
+
+  // The manager owns this server, not a statically composed dsh-mcp-client row:
+  // only a server it owns can be rebuilt at runtime, which is what makes the
+  // update effective without reloading the profile.
+  ctx.effect(() => ctx.mcpManager.register(SERVER_NAME, registration(args)))
+
   ctx.effect(() =>
     ctx.commands.register({
       name: COMMAND_NAME,
@@ -56,6 +64,19 @@ export function apply(ctx) {
       handler: (invocation) => run(ctx, invocation),
     }),
   )
+}
+
+/** The server the manager mounts; `launch.cjs` decides which version it runs. */
+function registration(args) {
+  const runtime = nodeRuntime()
+  const entry = {
+    transport: 'stdio',
+    command: runtime.file,
+    args: [path.join(PACKAGE_ROOT, 'vendor', 'launch.cjs'), ...args],
+    startupTimeoutMs: RESTART_TIMEOUT_MS,
+  }
+  if (runtime.env) entry.env = runtime.env
+  return entry
 }
 
 let busy = false

@@ -14,7 +14,8 @@
 - **默认即全量**：不传任何 `--category*` 参数，服务器开启它默认的 7 个类别；Chrome 默认关闭的 6 个类别
   （PWA、扩展、网络 mock、WebMCP、第三方、WebAuthn）本来就不在 33 个里，这里也不引入。
 - **自带运行时**：用 DSH 安装目录里的 Node 24（`resources/runtime/primary-runtime`），不依赖本机另装的 Node。
-- **路径自解析**：服务器入口由 patch 在加载时按自身位置解析（`baseUrl`），没有写死的用户名、盘符或 profile 名。
+- **路径自解析**：服务器命令与启动器路径由插件按自身位置算出来，没有写死的用户名、盘符或 profile 名。
+- **由 MCP 管理器托管**：插件把自己注册给 `ctx.mcpManager`，因此服务器可以被单独重建，而不必重载 profile。
 
 ## 工具类别
 
@@ -43,7 +44,7 @@
 ## 改浏览器连接方式
 
 默认 `--autoConnect`：接管你已登录的 Chrome。想改成"另开一个带独立 profile 的可见 Chrome"，把
-`cordis.patch.yml` 里 args 的 `--autoConnect` 换成：
+`cordis.patch.yml` 里本插件那一行的 `config.args` 改掉：
 
 - `--browserUrl` + `http://127.0.0.1:9222`（先用 `--remote-debugging-port=9222` 启动 Chrome）；
 - 或什么都不加（服务器自己启动可见 Chrome，profile 在 `%USERPROFILE%\.cache\chrome-devtools-mcp\chrome-profile`）。

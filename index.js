@@ -1,0 +1,536 @@
+/**
+ * Host half of dsh-chrome-devtools-mcp.
+ *
+ * The bundle ships Google's `chrome-devtools-mcp` build under
+ * `vendor/chrome-devtools-mcp` and starts it through `vendor/launch.cjs`. This
+ * plugin adds the one operation a configuration cannot express: replacing that
+ * server with a newer npm release while the bundle itself stays untouched.
+ *
+ *   /chrome-devtools status              what runs now, and where it came from
+ *   /chrome-devtools check               is npm's `latest` newer than the running server
+ *   /chrome-devtools update [version]    install it, then restart the MCP server
+ *   /chrome-devtools rollback            go back to the previous version
+ *
+ * State lives outside the package so reinstalling the bundle keeps it:
+ *
+ *   $DSH_CHROME_DEVTOOLS_HOME or ~/.dsh/chrome-devtools-mcp
+ *     state.json            { currentVersion, previousVersion, updatedAt }
+ *     versions/<version>/   one full npm package per installed version
+ *
+ * `launch.cjs` reads `currentVersion`; nothing in the plugin package changes, and
+ * deleting the state directory falls back to the server shipped in the package.
+ */
+
+import { spawn } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const PACKAGE = 'chrome-devtools-mcp'
+const SERVER_NAME = 'chrome-devtools'
+const COMMAND_NAME = 'chrome-devtools'
+const REGISTRY = 'https://registry.npmjs.org'
+const ENTRY = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js')
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
+const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url))
+const RESTART_TIMEOUT_MS = 60_000
+const HELP = [
+  '/chrome-devtools status — 当前生效的服务器版本与连接状态',
+  '/chrome-devtools check — 查询 npm 上是否有更新的服务器版本',
+  '/chrome-devtools update [版本] — 下载、校验并热重启到该版本（默认最新稳定版）',
+  '/chrome-devtools rollback — 退回到上一个版本',
+].join('\n')
+
+export const inject = ['commands']
+
+export function apply(ctx) {
+  ctx.effect(() =>
+    ctx.commands.register({
+      name: COMMAND_NAME,
+      description: '热更新本插件内置的 Chrome DevTools MCP 服务器，不更新插件本身',
+      input: { hint: 'status | check | update [version] | rollback' },
+      handler: (invocation) => run(ctx, invocation),
+    }),
+  )
+}
+
+let busy = false
+
+async function run(ctx, invocation) {
+  const [subcommand = 'status', argument] = invocation.rawInput.trim().split(/\s+/).filter(Boolean)
+  const exclusive = subcommand === 'update' || subcommand === 'rollback'
+  if (exclusive && busy) return failure('已有一个更新操作在进行，等它结束后再试。')
+  if (exclusive) busy = true
+  try {
+    switch (subcommand) {
+      case 'status':
+        return success(await status(ctx))
+      case 'check':
+        return success(await check(invocation.signal))
+      case 'update':
+        return success(await update(ctx, invocation.signal, argument))
+      case 'rollback':
+        return success(await rollback(ctx, invocation.signal))
+      case 'help':
+        return success(HELP)
+      default:
+        return failure(`未知的子命令 "${subcommand}"。\n${HELP}`)
+    }
+  } catch (error) {
+    return failure(`Chrome DevTools 操作失败：${messageOf(error)}`)
+  } finally {
+    if (exclusive) busy = false
+  }
+}
+
+const success = (text) => ({ kind: 'success', text })
+const failure = (text) => ({ kind: 'error', text })
+
+// ---------------------------------------------------------------- file layout
+
+const dataHome = () =>
+  process.env.DSH_CHROME_DEVTOOLS_HOME?.trim() || path.join(os.homedir(), '.dsh', 'chrome-devtools-mcp')
+const statePath = () => path.join(dataHome(), 'state.json')
+const versionsDir = () => path.join(dataHome(), 'versions')
+const versionDir = (version) => path.join(versionsDir(), version)
+const bundledRoot = () => path.join(PACKAGE_ROOT, 'vendor', PACKAGE)
+const entryOf = (root) => path.join(root, ENTRY)
+
+async function readJson(file) {
+  try {
+    return JSON.parse(await fsp.readFile(file, 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+function versionOf(value) {
+  return typeof value === 'string' && VERSION_PATTERN.test(value) ? value : null
+}
+
+async function readState() {
+  const raw = await readJson(statePath())
+  if (raw === undefined || raw === null || typeof raw !== 'object') return {}
+  return {
+    currentVersion: versionOf(raw.currentVersion),
+    previousVersion: versionOf(raw.previousVersion),
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+  }
+}
+
+async function writeState(state) {
+  await fsp.mkdir(dataHome(), { recursive: true })
+  const file = statePath()
+  const temporary = `${file}.${process.pid}.tmp`
+  const body = { currentVersion: state.currentVersion ?? null, previousVersion: state.previousVersion ?? null }
+  if (state.updatedAt !== undefined) body.updatedAt = state.updatedAt
+  await fsp.writeFile(temporary, `${JSON.stringify(body, null, 2)}\n`, 'utf8')
+  await fsp.rename(temporary, file)
+}
+
+async function packagedVersion() {
+  const manifest = await readJson(path.join(bundledRoot(), 'package.json'))
+  return versionOf(manifest?.version) ?? 'unknown'
+}
+
+/** The server a fresh start would run right now. */
+async function currentServer() {
+  const state = await readState()
+  const packaged = await packagedVersion()
+  const selected = state.currentVersion
+  if (selected && fs.existsSync(entryOf(versionDir(selected)))) {
+    return { version: selected, source: 'downloaded', root: versionDir(selected), state, packaged }
+  }
+  return { version: packaged, source: 'packaged', root: bundledRoot(), state, packaged }
+}
+
+// ------------------------------------------------------------------- processes
+
+function exec(file, args, { timeoutMs = 120_000, signal, env } = {}) {
+  return new Promise((resolve) => {
+    let child
+    try {
+      child = spawn(file, args, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        env: env ? { ...process.env, ...env } : process.env,
+      })
+    } catch (error) {
+      resolve({ code: null, stdout: '', stderr: '', error })
+      return
+    }
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
+      resolve(result)
+    }
+    const abort = () => {
+      child.kill('SIGKILL')
+      finish({ code: null, stdout, stderr, aborted: true })
+    }
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      finish({ code: null, stdout, stderr, timedOut: true })
+    }, timeoutMs)
+    signal?.addEventListener('abort', abort, { once: true })
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk
+    })
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk
+    })
+    child.on('error', (error) => finish({ code: null, stdout, stderr, error }))
+    child.on('close', (code) => finish({ code, stdout, stderr }))
+  })
+}
+
+/** The Node 24 that ships with DeepSeek Harness, or this process as Node. */
+function nodeRuntime() {
+  if (process.resourcesPath) {
+    const shipped = path.join(
+      process.resourcesPath,
+      'runtime',
+      'primary-runtime',
+      'dependencies',
+      'node',
+      'bin',
+      process.platform === 'win32' ? 'node.exe' : 'node',
+    )
+    if (fs.existsSync(shipped)) return { file: shipped, env: undefined }
+  }
+  return { file: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }
+}
+
+async function entryVersion(root, signal) {
+  const runtime = nodeRuntime()
+  const result = await exec(runtime.file, [entryOf(root), '--version'], {
+    timeoutMs: 30_000,
+    signal,
+    env: runtime.env,
+  })
+  if (result.timedOut) throw new Error(`新版本在 30 秒内没有响应 --version：${outputSummary(result)}`)
+  if (result.aborted) throw new Error('已取消')
+  if (result.error) throw new Error(`新版本无法启动：${result.error.message}`)
+  if (result.code !== 0) throw new Error(`新版本启动失败（退出码 ${result.code}）：${outputSummary(result)}`)
+  return result.stdout.trim().split(/\r?\n/)[0].trim()
+}
+
+const outputSummary = (result) => (result.stderr.trim() || result.stdout.trim() || '没有输出').slice(0, 800)
+
+// -------------------------------------------------------------------- registry
+
+function timeoutSignal(signal, ms) {
+  const timeout = AbortSignal.timeout(ms)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+async function release(version, signal) {
+  const url = `${REGISTRY}/${PACKAGE}/${version ?? 'latest'}`
+  const response = await fetch(url, {
+    headers: { accept: 'application/json' },
+    signal: timeoutSignal(signal, 30_000),
+  })
+  if (!response.ok) throw new Error(`npm registry 返回 ${response.status}：${url}`)
+  const body = await response.json()
+  const resolved = versionOf(body?.version)
+  const tarball = body?.dist?.tarball
+  if (!resolved) throw new Error(`npm registry 没有给出可用的版本号：${JSON.stringify(body?.version)}`)
+  if (typeof tarball !== 'string' || !tarball.startsWith('https://')) {
+    throw new Error('npm registry 没有给出 https 下载地址')
+  }
+  return {
+    version: resolved,
+    tarball,
+    integrity: typeof body?.dist?.integrity === 'string' ? body.dist.integrity : undefined,
+    unpackedSize: typeof body?.dist?.unpackedSize === 'number' ? body.dist.unpackedSize : undefined,
+    engines: typeof body?.engines?.node === 'string' ? body.engines.node : undefined,
+  }
+}
+
+async function download(meta, signal) {
+  const response = await fetch(meta.tarball, { signal: timeoutSignal(signal, 180_000) })
+  if (!response.ok) throw new Error(`下载失败：${response.status} ${meta.tarball}`)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  if (meta.integrity) {
+    const [algorithm, expected] = String(meta.integrity).split('-', 2)
+    if (!algorithm || !expected) throw new Error(`无法识别的 integrity：${meta.integrity}`)
+    const actual = crypto.createHash(algorithm).update(bytes).digest('base64')
+    if (actual !== expected) {
+      throw new Error(`校验失败：tarball 的 ${algorithm} 与 npm registry 公布的不一致；已丢弃这份下载`)
+    }
+  }
+  return bytes
+}
+
+// ------------------------------------------------------------------ extraction
+
+async function assertPlainTree(root) {
+  const stack = [root]
+  while (stack.length > 0) {
+    const directory = stack.pop()
+    let entries
+    try {
+      entries = await fsp.readdir(directory, { withFileTypes: true })
+    } catch (error) {
+      throw new Error(`解压结果无法读取：${error.message}`)
+    }
+    for (const entry of entries) {
+      const full = path.join(directory, entry.name)
+      if (entry.isSymbolicLink()) throw new Error(`拒绝符号链接：${full}`)
+      if (entry.isDirectory()) stack.push(full)
+      else if (!entry.isFile()) throw new Error(`拒绝特殊文件：${full}`)
+    }
+  }
+}
+
+async function materialize(meta, bytes, signal) {
+  const target = versionDir(meta.version)
+  if (fs.existsSync(entryOf(target))) return target
+
+  const staging = `${target}.staging-${process.pid}-${Date.now()}`
+  const tarball = path.join(dataHome(), `server-${meta.version}-${process.pid}-${Date.now()}.tgz`)
+  await fsp.mkdir(staging, { recursive: true })
+  try {
+    await fsp.writeFile(tarball, bytes)
+    const extracted = await exec('tar', ['-xzf', tarball, '-C', staging, '--strip-components=1'], {
+      timeoutMs: 180_000,
+      signal,
+    })
+    if (extracted.error) throw new Error(`无法运行 tar：${extracted.error.message}`)
+    if (extracted.code !== 0) {
+      throw new Error(`解压失败（退出码 ${extracted.code}）：${outputSummary(extracted)}`)
+    }
+    await assertPlainTree(staging)
+    const manifest = await readJson(path.join(staging, 'package.json'))
+    if (manifest?.name !== PACKAGE) throw new Error(`解压结果不是 ${PACKAGE}：${JSON.stringify(manifest?.name)}`)
+    if (manifest?.version !== meta.version) {
+      throw new Error(`解压出的版本是 ${manifest?.version}，与请求的 ${meta.version} 不一致`)
+    }
+    if (!fs.existsSync(entryOf(staging))) throw new Error(`解压结果缺少入口文件 ${ENTRY}`)
+    await fsp.rm(target, { recursive: true, force: true })
+    await fsp.rename(staging, target)
+    return target
+  } catch (error) {
+    await fsp.rm(staging, { recursive: true, force: true })
+    throw error
+  } finally {
+    await fsp.rm(tarball, { force: true })
+  }
+}
+
+async function pruneVersions(keep) {
+  let names
+  try {
+    names = await fsp.readdir(versionsDir())
+  } catch {
+    return []
+  }
+  const removed = []
+  for (const name of names) {
+    if (keep.has(name)) continue
+    await fsp.rm(path.join(versionsDir(), name), { recursive: true, force: true })
+    removed.push(name)
+  }
+  return removed
+}
+
+// --------------------------------------------------------------------- restart
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function restartServer(ctx, signal) {
+  const manager = ctx.get('mcpManager')
+  if (!manager) return { ok: false, reason: '当前 profile 没有 mcpManager，无法热重启服务器' }
+  const started = Date.now()
+  try {
+    await manager.restart(SERVER_NAME)
+  } catch (error) {
+    return { ok: false, reason: messageOf(error) }
+  }
+  const deadline = Date.now() + RESTART_TIMEOUT_MS
+  let view
+  while (Date.now() < deadline) {
+    if (signal?.aborted) return { ok: false, reason: '已取消' }
+    view = manager.list().find((server) => server.name === SERVER_NAME)
+    const state = view?.status?.state
+    if (state === 'connected') {
+      return { ok: true, toolCount: view.status.toolCount, elapsedMs: Date.now() - started }
+    }
+    if (state === 'failed') {
+      const detail = view.status.lastError ?? view.status.reason ?? ''
+      return { ok: false, reason: `服务器没有连上（${state} ${detail}）`.trim() }
+    }
+    await sleep(400)
+  }
+  return { ok: false, reason: `等待服务器连上超过 ${RESTART_TIMEOUT_MS / 1000} 秒` }
+}
+
+// ------------------------------------------------------------------ subcommands
+
+async function status(ctx) {
+  const server = await currentServer()
+  const manager = ctx.get('mcpManager')
+  const view = manager?.list().find((entry) => entry.name === SERVER_NAME)
+  const lines = [
+    `随包版本：${server.packaged}`,
+    `生效版本：${server.version}（${server.source === 'downloaded' ? '已更新' : '随包'}）`,
+    `上一版本：${server.state.previousVersion ?? '无'}`,
+    `服务器：${describeStatus(view?.status)}`,
+    `数据目录：${dataHome()}`,
+  ]
+  if (server.state.currentVersion && server.source === 'packaged') {
+    lines.push(`注意：state.json 指定了 ${server.state.currentVersion}，但该目录缺失，已回落随包版本`)
+  }
+  return lines.join('\n')
+}
+
+function describeStatus(status) {
+  if (!status) return '未注册（检查 mcpManager 是否可用）'
+  switch (status.state) {
+    case 'connected':
+      return `已连接，${status.toolCount} 个工具`
+    case 'connecting':
+      return `正在连接（第 ${status.attempt} 次）`
+    case 'reconnecting':
+      return `正在重连（第 ${status.attempt}/${status.maxAttempts} 次）：${status.lastError}`
+    case 'failed':
+      return `失败：${status.reason ?? ''} ${status.lastError ?? ''}`.trim()
+    case 'waiting-credentials':
+      return `等待凭据：${status.lastError}`
+    case 'disabled':
+      return '已禁用'
+    case 'closed':
+      return '已关闭'
+    default:
+      return String(status.state)
+  }
+}
+
+async function check(signal) {
+  const server = await currentServer()
+  const latest = await release(undefined, signal)
+  const lines = [`生效版本：${server.version}（${server.source === 'downloaded' ? '已更新' : '随包'}）`, `npm 最新稳定版：${latest.version}`]
+  if (latest.version === server.version) {
+    lines.push('已是最新。')
+  } else if (compareVersions(latest.version, server.version) > 0) {
+    lines.push(`有新版本可用，运行 /chrome-devtools update 安装 ${latest.version}。`)
+  } else {
+    lines.push('当前版本比 npm 的 latest 更新（手动指定过版本），运行 /chrome-devtools update 可改回最新稳定版。')
+  }
+  return lines.join('\n')
+}
+
+async function update(ctx, signal, requested) {
+  if (requested !== undefined && !VERSION_PATTERN.test(requested)) {
+    throw new Error(`"${requested}" 不是合法的版本号，例如 1.13.0`)
+  }
+  const server = await currentServer()
+  const meta = await release(requested, signal)
+  if (meta.version === server.version) {
+    return [
+      `生效版本已经是 ${meta.version}（${server.source === 'downloaded' ? '已更新' : '随包'}），无需更新。`,
+      `如需重装，先运行 /chrome-devtools update <其他版本> 或 /chrome-devtools rollback。`,
+    ].join('\n')
+  }
+
+  const bytes = await download(meta, signal)
+  const root = await materialize(meta, bytes, signal)
+  const reported = await entryVersion(root, signal)
+  if (reported !== meta.version) {
+    await removeVersion(meta.version)
+    throw new Error(`新版本自报版本号 ${reported}，与 npm 公布的 ${meta.version} 不一致；已删除`)
+  }
+
+  await writeState({
+    currentVersion: meta.version,
+    previousVersion: server.version,
+    updatedAt: new Date().toISOString(),
+  })
+  const restarted = await restartServer(ctx, signal)
+  if (!restarted.ok) {
+    await writeState({
+      currentVersion: server.source === 'downloaded' ? server.version : null,
+      previousVersion: meta.version,
+      updatedAt: new Date().toISOString(),
+    })
+    const recovered = await restartServer(ctx, signal)
+    throw new Error(
+      `${meta.version} 已下载但没有连上：${restarted.reason}。` +
+        (recovered.ok ? `已回滚到 ${server.version}，服务器恢复。` : `回滚后仍然无法连接，请重启 DSH。`),
+    )
+  }
+
+  const removed = await pruneVersions(new Set([meta.version, server.version]))
+  const lines = [
+    `服务器已从 ${server.version} 更新到 ${meta.version}。`,
+    `重启耗时 ${restarted.elapsedMs} ms，当前 ${restarted.toolCount} 个工具。`,
+    `插件包未改动；数据目录保留 ${meta.version} 与 ${server.version} 两份。`,
+  ]
+  if (removed.length > 0) lines.push(`已清理旧版本：${removed.join('、')}`)
+  if (server.version === (await packagedVersion())) {
+    lines.push('提示：这是首次替换随包版本，/chrome-devtools rollback 可随时退回。')
+  }
+  return lines.join('\n')
+}
+
+async function rollback(ctx, signal) {
+  const server = await currentServer()
+  if (server.state.previousVersion === null && server.source === 'packaged') {
+    return '没有可回滚的版本：当前就是随包版本。'
+  }
+  const target = server.state.previousVersion
+  if (target === (server.source === 'downloaded' ? server.version : null)) {
+    return `上一版本与当前版本相同（${target ?? '随包版本'}），无需回滚。`
+  }
+  const leaving = server.source === 'downloaded' ? server.version : null
+  await writeState({ currentVersion: target, previousVersion: leaving, updatedAt: new Date().toISOString() })
+  const restarted = await restartServer(ctx, signal)
+  if (!restarted.ok) {
+    await writeState({ currentVersion: leaving, previousVersion: target, updatedAt: new Date().toISOString() })
+    const recovered = await restartServer(ctx, signal)
+    throw new Error(
+      `回滚到 ${target ?? '随包版本'} 没有连上：${restarted.reason}。` +
+        (recovered.ok ? '已退回原版本。' : '现在两边都无法连接，请重启 DSH。'),
+    )
+  }
+  return [
+    `已回滚到 ${target ?? '随包版本'}。`,
+    `重启耗时 ${restarted.elapsedMs} ms，当前 ${restarted.toolCount} 个工具。`,
+    `上一版本现在是 ${leaving ?? '随包版本'}。`,
+  ].join('\n')
+}
+
+async function removeVersion(version) {
+  await fsp.rm(versionDir(version), { recursive: true, force: true })
+}
+
+// ----------------------------------------------------------------------- utils
+
+function compareVersions(left, right) {
+  const parse = (value) => String(value).split('-')[0].split('.').map((part) => Number.parseInt(part, 10) || 0)
+  const a = parse(left)
+  const b = parse(right)
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const x = a[index] ?? 0
+    const y = b[index] ?? 0
+    if (x !== y) return x < y ? -1 : 1
+  }
+  return 0
+}
+
+function messageOf(error) {
+  if (error instanceof Error) {
+    if (error.name === 'TimeoutError') return '请求超时'
+    if (error.name === 'AbortError') return '已取消'
+    return error.message
+  }
+  return String(error)
+}

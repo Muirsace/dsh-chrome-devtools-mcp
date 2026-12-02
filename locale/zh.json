@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Chrome DevTools",
-    "description": "在 DSH 里直接运行谷歌官方的 Chrome DevTools MCP 服务器，提供它默认的 33 个浏览器工具：打开与切换页面、点击填表、文本快照、截图、执行脚本、读写控制台、查看网络请求、性能 trace、堆快照、设备模拟。驱动的是你已登录的 Chrome（需 Chrome 144+，首次在 chrome://inspect/#remote-debugging 打开远程调试），所以你的标签页、登录态与 Cookie 都在。没有开关、没有配置项：装上就是全部 33 个工具。被检查页面的内容、控制台与网络数据会发给模型；停用插件即移除全部工具并释放浏览器。",
+    "description": "在 DSH 里直接运行谷歌官方的 Chrome DevTools MCP 服务器，提供它默认的 33 个浏览器工具：打开与切换页面、点击填表、文本快照、截图、执行脚本、读写控制台、查看网络请求、性能 trace、堆快照、设备模拟。驱动的是你已登录的 Chrome（需 Chrome 144+，首次在 chrome://inspect/#remote-debugging 打开远程调试），所以你的标签页、登录态与 Cookie 都在。没有开关、没有配置项：装上就是全部 33 个工具。另外提供 /chrome-devtools 命令，可以把内置的服务器热更新到 npm 上的新版本——校验 sha512 后装进 ~/.dsh/chrome-devtools-mcp，只重启这一个 MCP 服务器，插件包与 profile 不变，连不上会自动回滚。被检查页面的内容、控制台与网络数据会发给模型；停用插件即移除全部工具并释放浏览器。",
     "detail": "docs/DETAIL.md"
   }
 }

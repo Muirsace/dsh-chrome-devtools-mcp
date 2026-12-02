@@ -1,12 +1,16 @@
 # Chrome DevTools for DeepSeek Harness
 
 把谷歌官方的 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 1.14.0
-原样接进 DSH：**没有开关、没有配置文件、没有插件代码**，装上就得到服务器默认的 33 个浏览器工具。
+原样接进 DSH：**没有开关、没有配置文件**，装上就得到服务器默认的 33 个浏览器工具；还多一条命令，
+可以把内置的服务器**热更新**到新版本，而不用重装插件。
 
 ## 特点
 
-- **纯配置包**：整包只有一条 patch 和 vendored 服务器。`index.js`、状态目录、切换工具全部没有。
-- **原生 MCP**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0` 的逐字节副本，运行时零联网。
+- **服务器随包，可原地更新**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0`
+  的逐字节副本。`/chrome-devtools update` 从 npm 取新版本、校验 sha512、装到
+  `~/.dsh/chrome-devtools-mcp/versions/`，然后只重启 MCP 服务器 —— 插件包、版本号、profile 都不变。
+- **原生 MCP**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0` 的逐字节副本；
+  服务器本身运行时不联网，只有你主动执行 `check` / `update` 时才访问 npm。
 - **默认即全量**：不传任何 `--category*` 参数，服务器开启它默认的 7 个类别；Chrome 默认关闭的 6 个类别
   （PWA、扩展、网络 mock、WebMCP、第三方、WebAuthn）本来就不在 33 个里，这里也不引入。
 - **自带运行时**：用 DSH 安装目录里的 Node 24（`resources/runtime/primary-runtime`），不依赖本机另装的 Node。
@@ -44,6 +48,30 @@
 - `--browserUrl` + `http://127.0.0.1:9222`（先用 `--remote-debugging-port=9222` 启动 Chrome）；
 - 或什么都不加（服务器自己启动可见 Chrome，profile 在 `%USERPROFILE%\.cache\chrome-devtools-mcp\chrome-profile`）。
 
+## 更新内置服务器
+
+在会话输入框里直接敲（命令不会发给模型，也不进入工具列表）：
+
+| 命令 | 作用 |
+|---|---|
+| `/chrome-devtools status` | 当前生效版本、来源（随包/已更新）、上一版本、MCP 连接状态与工具数 |
+| `/chrome-devtools check` | 查 npm 的 `latest` 是否比当前新，只查询、不安装 |
+| `/chrome-devtools update` | 安装 npm 的 `latest` 稳定版并热重启服务器 |
+| `/chrome-devtools update 1.13.0` | 安装指定版本（可用来回退或临时尝鲜） |
+| `/chrome-devtools rollback` | 退回上一个版本 |
+
+一次更新做的事：查版本 → 下载 tarball → 校验 npm 公布的 sha512 → 解压到
+`~/.dsh/chrome-devtools-mcp/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
+原子写 `state.json` → `mcpManager.restart('chrome-devtools')` 只重启这一个服务器 → 确认连上并报告工具数。
+**切换后连不上会自动回滚**到上一个版本并再次重启。
+
+- 启动入口是 `vendor/launch.cjs`：它读 `state.json` 决定跑哪份服务器，没有状态、状态损坏、目录缺失时
+  都回落到随包版本，所以服务器不会因为更新失败而彻底起不来。
+- 只保留当前 + 上一版（各约 11 MB），更旧的自动删除；删掉整个 `~/.dsh/chrome-devtools-mcp/`
+  就等于回到随包版本。
+- 不执行上游的任何脚本，只解压文件并运行服务器本体；解压时拒绝符号链接和特殊文件。
+- 更新需要系统 `tar`（Windows 10+ 自带）和网络；不需要 npm 账号，也不需要重新安装插件。
+
 ## 安装
 
 ```powershell
@@ -66,7 +94,9 @@ dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 - 页面内容、控制台、网络数据会作为工具结果发给模型，属于你主动允许的调试数据。
 - 已关 Google 使用统计（`--no-usage-statistics`）；性能工具的 CrUX 外发默认开着。
 - 未启用 `--memoryDebugging`：memory 类别只有 `take_heapsnapshot`，官方的堆快照比对/支配树工具不存在。
-- 这是本地包，不自动更新；升级 `chrome-devtools-mcp` 需要替换 `vendor/` 并重新安装。
+- 更新期间服务器会重启，通常 1–3 秒内接上；Windows 上 Chrome 可能要求重新确认一次远程调试。
+- 上游若增删或改名工具，工具 schema 前缀会变一次（KV 缓存失效），旧会话里引用旧工具名的权限规则也会失效。
+- 上游若改掉 `--autoConnect` / `--no-usage-statistics` 这类参数，更新会在试运行阶段被拦下，不会切换过去。
 
 ## 停用
 

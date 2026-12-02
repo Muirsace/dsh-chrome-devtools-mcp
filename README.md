@@ -4,21 +4,6 @@
 原样接进 DSH：**没有开关、没有配置文件**，装上就得到服务器默认的 33 个浏览器工具；还多一条命令，
 可以把内置的服务器**热更新**到新版本，而不用重装插件。
 
-## 特点
-
-- **服务器随包，可原地更新**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0`
-  的逐字节副本。`/chrome-devtools update` 从 npm 取新版本、校验 sha512、装到
-  `~/.dsh/chrome-devtools-mcp/versions/`，然后只重启 MCP 服务器 —— 插件包、版本号、profile 都不变。
-- **原生 MCP**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0` 的逐字节副本；
-  服务器本身运行时不联网，只有你主动执行 `check` / `update` 时才访问 npm。
-- **默认即全量**：不传任何 `--category*` 参数，服务器开启它默认的 7 个类别；Chrome 默认关闭的 6 个类别
-  （PWA、扩展、网络 mock、WebMCP、第三方、WebAuthn）本来就不在 33 个里，这里也不引入。
-- **自带运行时**：用 DSH 安装目录里的 Node 24（`resources/runtime/primary-runtime`），不依赖本机另装的 Node。
-- **路径自解析**：服务器命令与启动器路径由插件按自身位置算出来，没有写死的用户名、盘符或 profile 名。
-- **由 MCP 管理器托管**：插件把自己注册给 `ctx.mcpManager`，因此服务器可以被单独重建，而不必重载 profile。
-- **组件页有自己的身份**：这一行是包内的 `updater` 子路径插件，所以在插件页的「包含的组件」里显示为
-  「Chrome DevTools 更新器」，带自己的说明与图标，而不是重复插件本身的标题和文案。
-
 ## 命令
 
 在会话输入框里直接输入；命令不会发给模型，也不进入工具列表。下面每行一条，可以直接复制：
@@ -43,6 +28,21 @@
 `~/.dsh/chrome-devtools-mcp/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
 原子写 `state.json` → `mcpManager.restart('chrome-devtools')` 只重启这一个服务器 → 确认连上并报告工具数。
 **切换后连不上会自动回滚**到上一个版本并再次重启。
+
+## 特点
+
+- **服务器随包，可原地更新**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0`
+  的逐字节副本。`/chrome-devtools update` 从 npm 取新版本、校验 sha512、装到
+  `~/.dsh/chrome-devtools-mcp/versions/`，然后只重启 MCP 服务器 —— 插件包、版本号、profile 都不变。
+- **原生 MCP**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0` 的逐字节副本；
+  服务器本身运行时不联网，只有你主动执行 `check` / `update` 时才访问 npm。
+- **默认即全量**：不传任何 `--category*` 参数，服务器开启它默认的 7 个类别；Chrome 默认关闭的 6 个类别
+  （PWA、扩展、网络 mock、WebMCP、第三方、WebAuthn）本来就不在 33 个里，这里也不引入。
+- **自带运行时**：用 DSH 安装目录里的 Node 24（`resources/runtime/primary-runtime`），不依赖本机另装的 Node。
+- **路径自解析**：服务器命令与启动器路径由插件按自身位置算出来，没有写死的用户名、盘符或 profile 名。
+- **由 MCP 管理器托管**：插件把自己注册给 `ctx.mcpManager`，因此服务器可以被单独重建，而不必重载 profile。
+- **组件页有自己的身份**：这一行是包内的 `updater` 子路径插件，所以在插件页的「包含的组件」里显示为
+  「Chrome DevTools 更新器」，带自己的说明与图标，而不是重复插件本身的标题和文案。
 
 ## 工具类别
 

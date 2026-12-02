@@ -41,6 +41,10 @@ const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const RESTART_TIMEOUT_MS = 60_000
 const DEFAULT_ARGS = ['--no-usage-statistics', '--autoConnect']
+/** Debris of an interrupted update; anything younger is left to its own run. */
+const LEFTOVER_AGE_MS = 10 * 60 * 1000
+const TARBALL_LEFTOVER = /^server-\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?-\d+-\d+\.tgz$/
+const STAGING_LEFTOVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?\.staging-\d+-\d+$/
 const HELP = [
   '/chrome-devtools status — 当前生效的服务器版本与连接状态',
   '/chrome-devtools check — 查询 npm 上是否有更新的服务器版本',
@@ -388,6 +392,46 @@ async function pruneVersions(keep) {
   return removed
 }
 
+/**
+ * Remove the debris a killed update leaves behind: the downloaded tarball and an
+ * extraction staging directory whose rename never happened. A host process that
+ * dies between writing and cleaning never runs its `finally`, and neither name is
+ * ever referenced by `state.json`, so sweeping them is safe. Only entries older
+ * than LEFTOVER_AGE_MS are touched, so an update that is genuinely in flight in
+ * another process keeps its files.
+ */
+async function sweepLeftovers() {
+  const removed = []
+  const cutoff = Date.now() - LEFTOVER_AGE_MS
+  const sweep = async (directory, pattern, directoriesOnly) => {
+    let entries
+    try {
+      entries = await fsp.readdir(directory, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (!pattern.test(entry.name)) continue
+      if (entry.isDirectory() !== directoriesOnly) continue
+      const full = path.join(directory, entry.name)
+      try {
+        const info = await fsp.stat(full)
+        if (info.mtimeMs > cutoff) continue
+        await fsp.rm(full, { recursive: directoriesOnly, force: true })
+        removed.push(entry.name)
+      } catch {
+        // Another run may have taken it first; leaving it is harmless.
+      }
+    }
+  }
+  await sweep(dataHome(), TARBALL_LEFTOVER, false)
+  await sweep(versionsDir(), STAGING_LEFTOVER, true)
+  return removed
+}
+
+const sweepNote = (removed) =>
+  removed.length === 0 ? null : `已清理上次中断留下的临时文件：${removed.join('、')}`
+
 // --------------------------------------------------------------------- restart
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -478,13 +522,17 @@ async function update(ctx, signal, requested) {
   if (requested !== undefined && !VERSION_PATTERN.test(requested)) {
     throw new Error(`"${requested}" 不是合法的版本号，例如 1.13.0`)
   }
+  const swept = sweepNote(await sweepLeftovers())
   const server = await currentServer()
   const meta = await release(requested, signal)
   if (meta.version === server.version) {
     return [
       `生效版本已经是 ${meta.version}（${server.source === 'downloaded' ? '已更新' : '随包'}），无需更新。`,
       '如需换版本，运行 /chrome-devtools update <版本>；退回上一版用 /chrome-devtools rollback。',
-    ].join('\n')
+      swept,
+    ]
+      .filter(Boolean)
+      .join('\n')
   }
 
   if (meta.version === server.packaged) {
@@ -499,7 +547,10 @@ async function update(ctx, signal, requested) {
       `已切回随包的 ${meta.version}，不需要下载。`,
       `重启耗时 ${restarted.elapsedMs} ms，当前 ${restarted.toolCount} 个工具。`,
       `上一版本现在是 ${server.version}。`,
-    ].join('\n')
+      swept,
+    ]
+      .filter(Boolean)
+      .join('\n')
   }
 
   const bytes = await download(meta, signal)
@@ -526,6 +577,7 @@ async function update(ctx, signal, requested) {
     `数据目录保留 ${[...keep].join('、')}，更旧的会自动清理。`,
   ]
   if (removed.length > 0) lines.push(`已清理旧版本：${removed.join('、')}`)
+  if (swept !== null) lines.push(swept)
   return lines.join('\n')
 }
 

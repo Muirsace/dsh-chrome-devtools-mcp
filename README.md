@@ -49,7 +49,7 @@ dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 dsh plugin --profile desktop add D:\dsh-plugins\dsh-chrome-devtools-mcp
 ```
 
-装完在 **Plugins** 页确认该 bundle 已勾选。
+装完在 **Plugins** 页确认该 bundle 已勾选。终端安装不会通知已打开的插件页，按一下页面右上角的 **刷新** 才会出现。
 
 > 在 Web/Desktop 的插件页或 `plugin_manager` 工具里装 `github:` 规格会被 5 秒上限的
 > `git ls-remote` 预检查挡住（本机到 github.com 约 7 秒），改用归档 URL 即可：
@@ -73,3 +73,4 @@ dsh plugin --profile desktop add D:\dsh-plugins\dsh-chrome-devtools-mcp
 ## 许可
 
 本包 MIT。`vendor/chrome-devtools-mcp` 是 Google 的 Apache-2.0 作品，见 `vendor/chrome-devtools-mcp/LICENSE`。
+

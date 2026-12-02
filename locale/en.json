@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Chrome DevTools",
-    "description": "Runs Google's Chrome DevTools MCP server inside DSH and keeps its 33 tools out of the prompt until a task needs them. Start with navigation and input (15 tools); call chrome_toolset to turn debugging, network, performance, memory or emulation on and off, and the new tools are callable from the next step. Ships a chrome-devtools skill the model loads on demand for the operating rules: the smallest tool set first, a tool-set change one step ahead of use, and screenshots or traces written to the temp directory. Uses your signed-in Chrome (Chrome 144+, enable chrome://inspect/#remote-debugging once). Page content, console output and network data you inspect are sent to the model; turning the plugin off removes the tools and releases the browser.",
+    "description": "Runs Google's Chrome DevTools MCP server inside DSH and keeps its 33 tools out of the prompt until a task needs them. Start with navigation and input (15 tools); call chrome_toolset to turn debugging, network, performance, memory or emulation on and off, and the new tools are callable from the next step. Ships Google's eight agent skills unchanged (chrome-devtools, a11y-debugging, cookie-debugging, debug-optimize-lcp, memory-leak-debugging, inspect-in-devtools, chrome-devtools-cli, troubleshooting), loaded on demand by DSH's native skill mechanism. Uses your signed-in Chrome (Chrome 144+, enable chrome://inspect/#remote-debugging once). Page content, console output and network data you inspect are sent to the model; turning the plugin off removes the tools and releases the browser.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -8,7 +8,9 @@
 #
 # The server attaches to the Chrome the user already runs (--autoConnect), so the
 # remote-debugging toggle has to be enabled once at chrome://inspect/#remote-debugging.
-# Paths are derived at load time: nothing here names a user, a drive, or a profile.
+#
+# `baseUrl` is the profile directory, so the entry point resolves through this
+# profile's node_modules: no user name, drive letter, or profile name is written down.
 - insert:
     - id: chrome-devtools
       name: '@deepseek-ai/dsh-mcp-client'
@@ -17,7 +19,7 @@
         transport: stdio
         command: !!js process.resourcesPath + '\\runtime\\primary-runtime\\dependencies\\node\\bin\\node.exe'
         args:
-          - !!js process.getBuiltinModule('node:url').fileURLToPath(new URL('vendor/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js', baseUrl))
+          - !!js process.getBuiltinModule('node:url').fileURLToPath(new URL('node_modules/dsh-chrome-devtools-mcp/vendor/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js', baseUrl))
           - '--no-usage-statistics'
           - '--autoConnect'
         failOnStartupError: true

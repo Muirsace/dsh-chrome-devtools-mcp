@@ -33,7 +33,8 @@ const PACKAGE = 'chrome-devtools-mcp'
 const SERVER_NAME = 'chrome-devtools'
 const COMMAND_NAME = 'chrome-devtools'
 const REGISTRY = 'https://registry.npmjs.org'
-const ENTRY = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js')
+/** The layout every published build so far has used, as a last resort. */
+const FALLBACK_ENTRY = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js')
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url))
 const RESTART_TIMEOUT_MS = 60_000
@@ -97,7 +98,25 @@ const statePath = () => path.join(dataHome(), 'state.json')
 const versionsDir = () => path.join(dataHome(), 'versions')
 const versionDir = (version) => path.join(versionsDir(), version)
 const bundledRoot = () => path.join(PACKAGE_ROOT, 'vendor', PACKAGE)
-const entryOf = (root) => path.join(root, ENTRY)
+/**
+ * The runnable entry point of one extracted package, resolved from the same
+ * `bin` field the launcher reads, or undefined when the package has none.
+ */
+async function entryOf(root) {
+  const manifest = await readJson(path.join(root, 'package.json'))
+  const bin = manifest?.bin
+  const relative = typeof bin === 'string' ? bin : bin?.['chrome-devtools-mcp']
+  if (typeof relative === 'string') {
+    const normalized = path.normalize(relative)
+    const escapes = path.isAbsolute(normalized) || normalized.split(/[\\/]/).includes('..')
+    if (!escapes) {
+      const candidate = path.join(root, normalized)
+      if (fs.existsSync(candidate)) return candidate
+    }
+  }
+  const fallback = path.join(root, FALLBACK_ENTRY)
+  return fs.existsSync(fallback) ? fallback : undefined
+}
 
 async function readJson(file) {
   try {
@@ -141,7 +160,7 @@ async function currentServer() {
   const state = await readState()
   const packaged = await packagedVersion()
   const selected = state.currentVersion
-  if (selected && fs.existsSync(entryOf(versionDir(selected)))) {
+  if (selected && (await entryOf(versionDir(selected))) !== undefined) {
     return { version: selected, source: 'downloaded', root: versionDir(selected), state, packaged }
   }
   return { version: packaged, source: 'packaged', root: bundledRoot(), state, packaged }
@@ -210,8 +229,10 @@ function nodeRuntime() {
 }
 
 async function entryVersion(root, signal) {
+  const entry = await entryOf(root)
+  if (entry === undefined) throw new Error('这个包里没有可用的入口文件：package.json 的 bin 没有指向存在的文件')
   const runtime = nodeRuntime()
-  const result = await exec(runtime.file, [entryOf(root), '--version'], {
+  const result = await exec(runtime.file, [entry, '--version'], {
     timeoutMs: 30_000,
     signal,
     env: runtime.env,
@@ -293,7 +314,7 @@ async function assertPlainTree(root) {
 
 async function materialize(meta, bytes, signal) {
   const target = versionDir(meta.version)
-  if (fs.existsSync(entryOf(target))) return target
+  if ((await entryOf(target)) !== undefined) return target
 
   const staging = `${target}.staging-${process.pid}-${Date.now()}`
   const tarball = path.join(dataHome(), `server-${meta.version}-${process.pid}-${Date.now()}.tgz`)
@@ -314,7 +335,9 @@ async function materialize(meta, bytes, signal) {
     if (manifest?.version !== meta.version) {
       throw new Error(`解压出的版本是 ${manifest?.version}，与请求的 ${meta.version} 不一致`)
     }
-    if (!fs.existsSync(entryOf(staging))) throw new Error(`解压结果缺少入口文件 ${ENTRY}`)
+    if ((await entryOf(staging)) === undefined) {
+      throw new Error('解压结果里找不到入口文件：package.json 的 bin 没有指向存在的文件')
+    }
     await fsp.rm(target, { recursive: true, force: true })
     await fsp.rename(staging, target)
     return target
@@ -437,7 +460,22 @@ async function update(ctx, signal, requested) {
   if (meta.version === server.version) {
     return [
       `生效版本已经是 ${meta.version}（${server.source === 'downloaded' ? '已更新' : '随包'}），无需更新。`,
-      `如需重装，先运行 /chrome-devtools update <其他版本> 或 /chrome-devtools rollback。`,
+      '如需换版本，运行 /chrome-devtools update <版本>；退回上一版用 /chrome-devtools rollback。',
+    ].join('\n')
+  }
+
+  if (meta.version === server.packaged) {
+    const restarted = await switchTo(ctx, signal, {
+      pointer: null,
+      previous: server.version,
+      label: server.packaged,
+      fromLabel: server.version,
+      restorePointer: pointerFor(server.version, server.packaged),
+    })
+    return [
+      `已切回随包的 ${meta.version}，不需要下载。`,
+      `重启耗时 ${restarted.elapsedMs} ms，当前 ${restarted.toolCount} 个工具。`,
+      `上一版本现在是 ${server.version}。`,
     ].join('\n')
   }
 
@@ -449,36 +487,43 @@ async function update(ctx, signal, requested) {
     throw new Error(`新版本自报版本号 ${reported}，与 npm 公布的 ${meta.version} 不一致；已删除`)
   }
 
-  await writeState({
-    currentVersion: meta.version,
-    previousVersion: server.version,
-    updatedAt: new Date().toISOString(),
+  const restarted = await switchTo(ctx, signal, {
+    pointer: meta.version,
+    previous: server.version,
+    label: meta.version,
+    fromLabel: server.version,
+    restorePointer: pointerFor(server.version, server.packaged),
   })
-  const restarted = await restartServer(ctx, signal)
-  if (!restarted.ok) {
-    await writeState({
-      currentVersion: server.source === 'downloaded' ? server.version : null,
-      previousVersion: meta.version,
-      updatedAt: new Date().toISOString(),
-    })
-    const recovered = await restartServer(ctx, signal)
-    throw new Error(
-      `${meta.version} 已下载但没有连上：${restarted.reason}。` +
-        (recovered.ok ? `已回滚到 ${server.version}，服务器恢复。` : `回滚后仍然无法连接，请重启 DSH。`),
-    )
-  }
-
-  const removed = await pruneVersions(new Set([meta.version, server.version]))
+  const keep = new Set([meta.version, server.version, server.packaged])
+  const removed = await pruneVersions(keep)
   const lines = [
     `服务器已从 ${server.version} 更新到 ${meta.version}。`,
     `重启耗时 ${restarted.elapsedMs} ms，当前 ${restarted.toolCount} 个工具。`,
-    `插件包未改动；数据目录保留 ${meta.version} 与 ${server.version} 两份。`,
+    '插件包没有改动：版本号、文件、patch 都保持原样。',
+    `数据目录保留 ${[...keep].join('、')}，更旧的会自动清理。`,
   ]
   if (removed.length > 0) lines.push(`已清理旧版本：${removed.join('、')}`)
-  if (server.version === (await packagedVersion())) {
-    lines.push('提示：这是首次替换随包版本，/chrome-devtools rollback 可随时退回。')
-  }
   return lines.join('\n')
+}
+
+/** The launcher pointer for a version: the copy shipped in the package is `null`. */
+function pointerFor(version, packaged) {
+  return version === packaged ? null : version
+}
+
+async function switchTo(ctx, signal, { pointer, previous, label, fromLabel, restorePointer }) {
+  if (pointer !== null && (await entryOf(versionDir(pointer))) === undefined) {
+    throw new Error(`数据目录里没有可用的 ${pointer}（可能已被清理），没有切换`)
+  }
+  await writeState({ currentVersion: pointer, previousVersion: previous, updatedAt: new Date().toISOString() })
+  const restarted = await restartServer(ctx, signal)
+  if (restarted.ok) return restarted
+  await writeState({ currentVersion: restorePointer, previousVersion: label, updatedAt: new Date().toISOString() })
+  const recovered = await restartServer(ctx, signal)
+  throw new Error(
+    `${label} 没有连上：${restarted.reason}。` +
+      (recovered.ok ? `已退回 ${fromLabel}，服务器恢复。` : `退回 ${fromLabel} 后仍然连不上，请重启 DSH。`),
+  )
 }
 
 async function rollback(ctx, signal) {
@@ -486,25 +531,23 @@ async function rollback(ctx, signal) {
   if (server.state.previousVersion === null && server.source === 'packaged') {
     return '没有可回滚的版本：当前就是随包版本。'
   }
-  const target = server.state.previousVersion
-  if (target === (server.source === 'downloaded' ? server.version : null)) {
-    return `上一版本与当前版本相同（${target ?? '随包版本'}），无需回滚。`
+  const target = server.state.previousVersion ?? server.packaged
+  const pointer = pointerFor(target, server.packaged)
+  const restorePointer = pointerFor(server.version, server.packaged)
+  if (pointer === restorePointer) {
+    return `上一版本与当前版本相同（${target}），不需要回滚。`
   }
-  const leaving = server.source === 'downloaded' ? server.version : null
-  await writeState({ currentVersion: target, previousVersion: leaving, updatedAt: new Date().toISOString() })
-  const restarted = await restartServer(ctx, signal)
-  if (!restarted.ok) {
-    await writeState({ currentVersion: leaving, previousVersion: target, updatedAt: new Date().toISOString() })
-    const recovered = await restartServer(ctx, signal)
-    throw new Error(
-      `回滚到 ${target ?? '随包版本'} 没有连上：${restarted.reason}。` +
-        (recovered.ok ? '已退回原版本。' : '现在两边都无法连接，请重启 DSH。'),
-    )
-  }
+  const restarted = await switchTo(ctx, signal, {
+    pointer,
+    previous: server.version,
+    label: target,
+    fromLabel: server.version,
+    restorePointer,
+  })
   return [
-    `已回滚到 ${target ?? '随包版本'}。`,
+    `已回滚到 ${target}。`,
     `重启耗时 ${restarted.elapsedMs} ms，当前 ${restarted.toolCount} 个工具。`,
-    `上一版本现在是 ${leaving ?? '随包版本'}。`,
+    `上一版本现在是 ${server.version}。`,
   ].join('\n')
 }
 

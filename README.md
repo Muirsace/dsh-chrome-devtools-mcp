@@ -42,14 +42,22 @@
 ## 安装
 
 ```powershell
-# 目录安装（改代码即时生效）
-dsh plugin --profile desktop add D:\dsh-plugins\dsh-chrome-devtools-mcp
-
-# 或 GitHub 安装（私有仓库，需要本机 git 凭据）
+# GitHub（推荐；私有仓库需要本机 git 凭据）
 dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
+
+# 或本地目录（改代码即时生效）
+dsh plugin --profile desktop add D:\dsh-plugins\dsh-chrome-devtools-mcp
 ```
 
 装完在 **Plugins** 页确认该 bundle 已勾选（`install_bundle` 会自动勾选；手工 `pnpm add` 不会）。
+
+> 私有仓库第一次装会遇到 `connection to github.com timed out after 5000ms`：DSH 安装前的
+> GitHub 可达性检查会禁用凭据助手，私有仓库只能走到鉴权失败为止。在 profile 的
+> `cordis.patch.yml` 里把 `plugin-manager` 的 `githubConnectionTimeoutMs` 调到 20000 即可，
+> 鉴权失败会让安装继续交给 pnpm（它才有凭据助手）。
+>
+> 另外：如果之前用**目录**安装过（`link:`），卸载后 `node_modules` 里会留下一个 junction；
+> 换成 tarball/GitHub 安装前先删掉它，否则 pnpm 替换该条目时可能顺着 junction 清空源目录。
 
 ## 限制
 

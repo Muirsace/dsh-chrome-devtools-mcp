@@ -6,12 +6,7 @@
 #      %LOCALAPPDATA%\dsh-chrome-devtools-mcp so every path below is stable and
 #      machine independent. It runs first, so the staged files exist before the
 #      MCP client starts the server.
-#   2. chrome-devtools-skills — DSH's own filesystem skill provider, pointed at
-#      the staged copy of the skills Google ships in the npm package. The provider
-#      is isolated to that one root (providerName + includeDefaultRoots: false),
-#      so the eight official skills are discovered exactly as any other DSH skill
-#      is; nothing is re-implemented here.
-#   3. chrome-devtools — @deepseek-ai/dsh-mcp-client, which spawns Google's
+#   2. chrome-devtools — @deepseek-ai/dsh-mcp-client, which spawns Google's
 #      chrome-devtools-mcp (vendored, byte-identical npm 1.14.0 build) and
 #      publishes its tools as mcp__chrome-devtools__<tool>.
 #
@@ -30,14 +25,6 @@
       name: 'dsh-chrome-devtools-mcp'
       config:
         stateDir: !!js (process.env.LOCALAPPDATA || process.env.USERPROFILE) + '\\dsh-chrome-devtools-mcp'
-
-    - id: chrome-devtools-skills
-      name: '@deepseek-ai/dsh-skill-filesystem'
-      config:
-        providerName: chrome-devtools
-        includeDefaultRoots: false
-        customSkillDirs:
-          - !!js (process.env.LOCALAPPDATA || process.env.USERPROFILE) + '\\dsh-chrome-devtools-mcp\\server\\skills'
 
     - id: chrome-devtools
       name: '@deepseek-ai/dsh-mcp-client'

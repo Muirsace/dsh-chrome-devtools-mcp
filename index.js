@@ -14,10 +14,6 @@
  *
  * Staging happens in `apply`, and the patch inserts this row before the MCP
  * client row, so the staged server and config exist before the client spawns.
- *
- * Google ships eight agent skills inside its npm package; the vendored copy
- * carries them unchanged, and a separate patch row points DSH's own filesystem
- * skill provider at the staged copy. This plugin registers no skill itself.
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -38,7 +34,7 @@ const CATEGORIES = [
   { name: 'debugging', flag: 'categoryDebugging', count: 10, use: 'snapshot, screenshot, console, evaluate_script, css, logpoints, screencast, lighthouse' },
   { name: 'network', flag: 'categoryNetwork', count: 2, use: 'list network requests, inspect one request' },
   { name: 'performance', flag: 'categoryPerformance', count: 3, use: 'performance traces and insights' },
-  { name: 'memory', flag: 'categoryMemory', count: 1, use: 'heap snapshot; the advanced --memoryDebugging tools are not enabled' },
+  { name: 'memory', flag: 'categoryMemory', count: 1, use: 'heap snapshot' },
   { name: 'emulation', flag: 'categoryEmulation', count: 2, use: 'device and viewport emulation' },
 ]
 
@@ -74,7 +70,6 @@ const description = [
   'Turn Chrome DevTools tool categories on or off. Only enabled categories are sent to you, so enable what the task needs and disable it when done.',
   `Categories: ${CATEGORIES.map((c) => `${c.name} ${c.count} (${c.use})`).join('; ')}.`,
   'Presets: browse = navigation+input; inspect = debugging+network; perf = performance+memory; all = everything.',
-  'The bundled Chrome skills are written for all 33 tools, so enable the categories a skill uses before following it.',
   `Default: ${PRESETS.browse.join('+')} (${PRESETS.browse.reduce((n, name) => n + COUNTS[name], 0)} of ${TOTAL}).`,
   'Call with no arguments for the current state. A change reaches you on the next step, so never call a Chrome tool in the same step as this one: that step still sees the old list and fails with "unknown tool".',
 ].join('\n')

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Chrome DevTools",
-    "description": "在 DSH 里运行谷歌官方的 Chrome DevTools MCP 服务器，并让它的 33 个工具按需出现：默认只开 navigation 与 input 共 15 个工具，需要时用 chrome_toolset 打开 debugging、network、performance、memory、emulation，下一步就能调用；任务结束再关掉即可回收上下文。使用你已登录的 Chrome（需 Chrome 144+，首次在 chrome://inspect/#remote-debugging 打开远程调试）。被检查页面的内容、控制台与网络数据会发给模型；停用插件即移除工具并释放浏览器。",
+    "description": "在 DSH 里直接运行谷歌官方的 Chrome DevTools MCP 服务器，提供它默认的 33 个浏览器工具：打开与切换页面、点击填表、文本快照、截图、执行脚本、读写控制台、查看网络请求、性能 trace、堆快照、设备模拟。驱动的是你已登录的 Chrome（需 Chrome 144+，首次在 chrome://inspect/#remote-debugging 打开远程调试），所以你的标签页、登录态与 Cookie 都在。没有开关、没有配置项：装上就是全部 33 个工具。被检查页面的内容、控制台与网络数据会发给模型；停用插件即移除全部工具并释放浏览器。",
     "detail": "docs/DETAIL.md"
   }
 }

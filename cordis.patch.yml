@@ -1,31 +1,15 @@
-# Chrome DevTools MCP for DeepSeek Harness — on-demand tool set.
+# Chrome DevTools MCP for DeepSeek Harness — one row, no code.
 #
-# Two rows:
-#   1. chrome-devtools-toolset — this bundle's Host plugin. It exposes the
-#      `chrome_toolset` switch and stages the server plus its config file under
-#      %LOCALAPPDATA%\dsh-chrome-devtools-mcp so every path below is stable and
-#      machine independent. It runs first, so the staged files exist before the
-#      MCP client starts the server.
-#   2. chrome-devtools — @deepseek-ai/dsh-mcp-client, which spawns Google's
-#      chrome-devtools-mcp (vendored, byte-identical npm 1.14.0 build) and
-#      publishes its tools as mcp__chrome-devtools__<tool>.
+# @deepseek-ai/dsh-mcp-client runs Google's server straight out of this package:
+# the vendored copy is npm's chrome-devtools-mcp@1.14.0 build, started by the Node
+# 24 that ships with DeepSeek Harness. With no config file every default category
+# is on, which is the full set of 33 tools; the six categories Chrome disables by
+# default (PWA, extensions, network mocks, WebMCP, third-party, WebAuthn) stay off.
 #
-# The server runs with --config <staged>/tools.json --watchConfig, so editing
-# that file enables or disables whole tool categories in place; the server
-# answers with `notifications/tools/list_changed` and the MCP client re-syncs its
-# registration. Nothing restarts, and no tool schema is sent to the model until
-# its category is enabled.
-#
-# Every path is computed from the DSH process environment at load time:
-#   - the runtime is the Node 24 shipped with DeepSeek Harness (never a
-#     separately installed Node);
-#   - no user name, drive letter, or profile name is written down.
+# The server attaches to the Chrome the user already runs (--autoConnect), so the
+# remote-debugging toggle has to be enabled once at chrome://inspect/#remote-debugging.
+# Paths are derived at load time: nothing here names a user, a drive, or a profile.
 - insert:
-    - id: chrome-devtools-toolset
-      name: 'dsh-chrome-devtools-mcp'
-      config:
-        stateDir: !!js (process.env.LOCALAPPDATA || process.env.USERPROFILE) + '\\dsh-chrome-devtools-mcp'
-
     - id: chrome-devtools
       name: '@deepseek-ai/dsh-mcp-client'
       config:
@@ -33,14 +17,8 @@
         transport: stdio
         command: !!js process.resourcesPath + '\\runtime\\primary-runtime\\dependencies\\node\\bin\\node.exe'
         args:
-          - !!js (process.env.LOCALAPPDATA || process.env.USERPROFILE) + '\\dsh-chrome-devtools-mcp\\server\\out\\Default\\gen\\src\\bin\\chrome-devtools-mcp.js'
-          - '--config'
-          - !!js (process.env.LOCALAPPDATA || process.env.USERPROFILE) + '\\dsh-chrome-devtools-mcp\\tools.json'
-          - '--watchConfig'
+          - !!js process.getBuiltinModule('node:url').fileURLToPath(new URL('vendor/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js', baseUrl))
           - '--no-usage-statistics'
-          # Attach to the Chrome you already use (Chrome 144+). Enable it once in
-          # chrome://inspect/#remote-debugging; drop this line to launch a separate
-          # visible Chrome with its own profile instead.
           - '--autoConnect'
         failOnStartupError: true
         startupTimeoutMs: 60000

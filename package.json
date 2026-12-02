@@ -1,9 +1,9 @@
 {
   "name": "dsh-chrome-devtools-mcp",
-  "version": "2.4.0",
+  "version": "3.0.0",
   "private": false,
   "type": "module",
-  "description": "Google's Chrome DevTools MCP server inside DSH: all 33 tools on by default, with a switch to narrow the set when context is the constraint.",
+  "description": "Google's Chrome DevTools MCP server inside DSH: all 33 default tools, driving the Chrome you are already signed in to.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -14,14 +14,11 @@
   ],
   "license": "MIT",
   "exports": {
-    ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
-    "index.js",
     "cordis.patch.yml",
-    "state",
     "locale",
     "docs",
     "icon.svg",

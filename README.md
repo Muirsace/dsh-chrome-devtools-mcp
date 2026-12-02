@@ -11,6 +11,7 @@
   `tools/list_changed`，DSH 的 MCP 客户端随即重新同步工具列表，不重启进程。
 - **自带运行时**：用 DSH 安装目录里的 Node 24（`resources/runtime/primary-runtime`），不依赖本机另装的 Node。
 - **路径自解析**：`cordis.patch.yml` 里的路径在加载时由 DSH 环境推导，没有写死的用户名或盘符。
+- **自带技能**：随包提供 `chrome-devtools` 技能，操作规则按需加载，不占常驻上下文。
 
 ## 工具类别
 
@@ -31,6 +32,15 @@
 模型侧：`chrome_toolset({ preset: "inspect" })` 或 `chrome_toolset({ enable: ["network"] })`，不带参数返回当前状态。
 人类侧：不需要操作；状态存在 `%LOCALAPPDATA%\dsh-chrome-devtools-mcp\tools.json`，删掉它即回到出厂默认。
 
+## 自带技能
+
+`skills/chrome-devtools/SKILL.md` 是标准格式的 DSH 技能，插件加载时用 `ctx.skills.register()` 注册（`source: bundled`），
+模型在技能目录里能看到 `chrome-devtools`，需要时再加载正文，不占常驻上下文。正文写的是操作规则：先取最小的工具集、
+改完工具集必须领先一步（同一步调用新类别会报 `unknown tool`）、截图与 trace 只能写临时目录、以及对话框与 `wait_for` 的用法。
+
+技能注册表不存在时插件照常工作，只是不注册技能（走 `ctx.get('skills')` 软查询，不进 `inject`）。
+这个文件同时也是合法的磁盘技能：拷到 `~/.dsh/skills/chrome-devtools/SKILL.md` 就能脱离插件单独使用。
+
 ## 改浏览器连接方式
 
 默认 `--autoConnect`：接管你已登录的 Chrome，需要 Chrome 144+ 且首次在 `chrome://inspect/#remote-debugging` 打开远程调试。
@@ -46,7 +56,7 @@
 dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 
 # 本地目录（改代码即时生效）
-dsh plugin --profile desktop add D:\dsh-plugins\dsh-chrome-devtools-mcp
+dsh plugin --profile desktop add D:\study\workspace\dsh-chrome-devtools-mcp
 ```
 
 装完在 **Plugins** 页确认该 bundle 已勾选。终端安装不会通知已打开的插件页，按一下页面右上角的 **刷新** 才会出现。

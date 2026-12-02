@@ -14,6 +14,11 @@
  *
  * Staging happens in `apply`, and the patch inserts this row before the MCP
  * client row, so the staged server and config exist before the client spawns.
+ *
+ * It also registers the bundled `chrome-devtools` skill on `ctx.skills` when that
+ * registry is present: the switch is a one-line tool, while the operating rules
+ * (choose the smallest set, change it one step before use, write artifacts to the
+ * temp directory) are long enough to load on demand instead of in every prompt.
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -23,6 +28,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PACKAGE_VERSION = JSON.parse(readFileSync(path.join(HERE, 'package.json'), 'utf8')).version
 const VENDOR = path.join(HERE, 'vendor', 'chrome-devtools-mcp')
 const SHIPPED_STATE = path.join(HERE, 'state', 'tools.json')
+const SKILL_DIR = path.join(HERE, 'skills', 'chrome-devtools')
+const SKILL_FILE = path.join(SKILL_DIR, 'SKILL.md')
 
 /** Marks the staging directory as ours, so cleanup can never remove anything else. */
 const SENTINEL = '.dsh-chrome-devtools-mcp'
@@ -200,6 +207,40 @@ function dropStaged(stateDir) {
   }
 }
 
+/**
+ * Reads the bundled skill, whose file is also a valid on-disk skill an official
+ * filesystem provider would discover. A damaged file must not take the plugin
+ * down, so it returns undefined and the caller logs instead of throwing.
+ */
+function loadSkill() {
+  try {
+    const raw = readFileSync(SKILL_FILE, 'utf8')
+    const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw)
+    if (!front) return undefined
+    const fields = {}
+    for (const line of front[1].split(/\r?\n/)) {
+      const colon = line.indexOf(':')
+      if (colon <= 0) continue
+      const key = line.slice(0, colon).trim()
+      const value = line.slice(colon + 1).trim().replace(/^(['"])([\s\S]*)\1$/, '$2')
+      if (key && value) fields[key] = value
+    }
+    const content = raw.slice(front[0].length).trim()
+    if (!fields.name || !fields.description || !content) return undefined
+    return {
+      name: fields.name,
+      description: fields.description,
+      whenToUse: fields.whenToUse,
+      content,
+      path: SKILL_FILE,
+      source: 'bundled',
+      resourceBase: { kind: 'directory', path: SKILL_DIR },
+    }
+  } catch {
+    return undefined
+  }
+}
+
 export const inject = ['tools']
 
 export function apply(ctx, config) {
@@ -211,6 +252,15 @@ export function apply(ctx, config) {
   } catch (error) {
     statePath = path.join(stateDir, 'tools.json')
     ctx.logger?.error?.(`chrome-devtools: could not stage the server under ${stateDir}: ${error}`)
+  }
+
+  // The skill registry is host-wide, but the tool set must survive a profile
+  // without it, so this is a soft lookup instead of an `inject` dependency.
+  const skills = typeof ctx.get === 'function' ? ctx.get('skills') : undefined
+  if (skills?.register) {
+    const skill = loadSkill()
+    if (skill) ctx.effect(() => skills.register(skill))
+    else ctx.logger?.warn?.('chrome-devtools: skills/chrome-devtools/SKILL.md is missing or malformed; the bundled skill was not registered.')
   }
 
   // A reload mounts a new generation, so a disposed generation that is never

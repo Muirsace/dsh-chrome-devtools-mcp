@@ -1,6 +1,6 @@
 {
   "name": "dsh-chrome-devtools-mcp",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": false,
   "type": "module",
   "description": "Google's Chrome DevTools MCP server inside DSH, with an on-demand tool set: enable only the tool categories a task needs instead of all 33 tools.",
@@ -21,6 +21,7 @@
   "files": [
     "index.js",
     "cordis.patch.yml",
+    "skills",
     "state",
     "locale",
     "docs",

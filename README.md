@@ -42,20 +42,21 @@
 ## 安装
 
 ```powershell
-# 从 GitHub 归档一条命令安装（仓库已公开）
-dsh plugin --profile desktop add https://github.com/Muirsace/dsh-chrome-devtools-mcp/archive/refs/heads/main.tar.gz
+# 终端一条命令（推荐）：CLI 直接把参数转发给 pnpm，不经过安装服务的 GitHub 预检查
+dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 
-# 或本机目录（改代码即时生效）
+# 本地目录（改代码即时生效）
 dsh plugin --profile desktop add D:\dsh-plugins\dsh-chrome-devtools-mcp
 ```
 
-装完在 **Plugins** 页确认该 bundle 已勾选（`install_bundle` 会自动勾选；手工 `pnpm add` 不会）。
+装完在 **Plugins** 页确认该 bundle 已勾选。
 
-> `github:Muirsace/dsh-chrome-devtools-mcp` 这种 git 规格在本机不可用：DSH 安装前会以上限 5 秒跑一次
-> `git ls-remote`，本机到 github.com 的往返约 7 秒，必然超时（与仓库是否公开无关）。归档 URL 不触发这个检查。
+> 在 Web/Desktop 的插件页或 `plugin_manager` 工具里装 `github:` 规格会被 5 秒上限的
+> `git ls-remote` 预检查挡住（本机到 github.com 约 7 秒），改用归档 URL 即可：
+> `https://github.com/Muirsace/dsh-chrome-devtools-mcp/archive/refs/heads/main.tar.gz`。
 >
 > 另外：如果之前用**目录**安装过（`link:`），卸载后 `node_modules` 里会留下一个 junction；
-> 换成 tarball/归档安装前先删掉它，否则 pnpm 替换该条目时可能顺着 junction 清空源目录。
+> 换成 tarball/归档/git 安装前先删掉它，否则 pnpm 替换该条目时可能顺着 junction 清空源目录。
 
 ## 限制
 

@@ -19,6 +19,31 @@
 - **组件页有自己的身份**：这一行是包内的 `updater` 子路径插件，所以在插件页的「包含的组件」里显示为
   「Chrome DevTools 更新器」，带自己的说明与图标，而不是重复插件本身的标题和文案。
 
+## 命令
+
+在会话输入框里直接输入；命令不会发给模型，也不进入工具列表。下面每行一条，可以直接复制：
+
+```text
+/chrome-devtools status
+/chrome-devtools check
+/chrome-devtools update
+/chrome-devtools update 1.13.0
+/chrome-devtools rollback
+```
+
+| 命令 | 作用 |
+|---|---|
+| `/chrome-devtools status` | 当前生效版本、来源（随包/已更新）、上一版本、MCP 连接状态与工具数 |
+| `/chrome-devtools check` | 查 npm 的 `latest` 是否比当前新，只查询、不安装 |
+| `/chrome-devtools update` | 安装 npm 的 `latest` 稳定版并热重启服务器 |
+| `/chrome-devtools update 1.13.0` | 安装指定版本（可用来回退或临时尝鲜） |
+| `/chrome-devtools rollback` | 退回上一个版本 |
+
+一次更新做的事：查版本 → 下载 tarball → 校验 npm 公布的 sha512 → 解压到
+`~/.dsh/chrome-devtools-mcp/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
+原子写 `state.json` → `mcpManager.restart('chrome-devtools')` 只重启这一个服务器 → 确认连上并报告工具数。
+**切换后连不上会自动回滚**到上一个版本并再次重启。
+
 ## 工具类别
 
 | 类别 | 工具数 | 内容 |
@@ -51,22 +76,7 @@
 - `--browserUrl` + `http://127.0.0.1:9222`（先用 `--remote-debugging-port=9222` 启动 Chrome）；
 - 或什么都不加（服务器自己启动可见 Chrome，profile 在 `%USERPROFILE%\.cache\chrome-devtools-mcp\chrome-profile`）。
 
-## 更新内置服务器
-
-在会话输入框里直接敲（命令不会发给模型，也不进入工具列表）：
-
-| 命令 | 作用 |
-|---|---|
-| `/chrome-devtools status` | 当前生效版本、来源（随包/已更新）、上一版本、MCP 连接状态与工具数 |
-| `/chrome-devtools check` | 查 npm 的 `latest` 是否比当前新，只查询、不安装 |
-| `/chrome-devtools update` | 安装 npm 的 `latest` 稳定版并热重启服务器 |
-| `/chrome-devtools update 1.13.0` | 安装指定版本（可用来回退或临时尝鲜） |
-| `/chrome-devtools rollback` | 退回上一个版本 |
-
-一次更新做的事：查版本 → 下载 tarball → 校验 npm 公布的 sha512 → 解压到
-`~/.dsh/chrome-devtools-mcp/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
-原子写 `state.json` → `mcpManager.restart('chrome-devtools')` 只重启这一个服务器 → 确认连上并报告工具数。
-**切换后连不上会自动回滚**到上一个版本并再次重启。
+## 更新细节
 
 - 启动入口是 `vendor/launch.cjs`：它读 `state.json` 决定跑哪份服务器，没有状态、状态损坏、目录缺失时
   都回落到随包版本，所以服务器不会因为更新失败而彻底起不来。

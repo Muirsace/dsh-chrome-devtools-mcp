@@ -97,7 +97,9 @@ dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 - 未启用 `--memoryDebugging`：memory 类别只有 `take_heapsnapshot`，官方的堆快照比对/支配树工具不存在。
 - 更新期间服务器会重启，通常 1–3 秒内接上；Windows 上 Chrome 可能要求重新确认一次远程调试。
 - 上游若增删或改名工具，工具 schema 前缀会变一次（KV 缓存失效），旧会话里引用旧工具名的权限规则也会失效。
-- 上游若改掉 `--autoConnect` / `--no-usage-statistics` 这类参数，更新会在试运行阶段被拦下，不会切换过去。
+- 上游若改掉 `--autoConnect` / `--no-usage-statistics` 这类参数，试运行（只跑 `--version`）拦不住：新版能启动、但握手失败，
+  切换后的连通性检查会发现并**自动回滚**，所以仍然不会把你留在坏版本上。
+- `check` / `update` 只认 npm 的 `latest` 标签（稳定版）；要装预发布版本只能显式写版本号。
 
 ## 停用
 

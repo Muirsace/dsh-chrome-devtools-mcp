@@ -76,7 +76,7 @@ const description = [
   'Presets: browse = navigation+input; inspect = debugging+network; perf = performance+memory; all = everything.',
   'The bundled Chrome skills are written for all 33 tools, so enable the categories a skill uses before following it.',
   `Default: ${PRESETS.browse.join('+')} (${PRESETS.browse.reduce((n, name) => n + COUNTS[name], 0)} of ${TOTAL}).`,
-  'Call with no arguments for the current state. Changes apply immediately, to the next step of this turn.',
+  'Call with no arguments for the current state. A change reaches you on the next step, so never call a Chrome tool in the same step as this one: that step still sees the old list and fails with "unknown tool".',
 ].join('\n')
 
 const parameters = {

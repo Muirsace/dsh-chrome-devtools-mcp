@@ -30,6 +30,7 @@
 ## 使用
 
 模型侧：`chrome_toolset({ preset: "inspect" })` 或 `chrome_toolset({ enable: ["network"] })`，不带参数返回当前状态。
+**改完的下一步才生效**：同一步里既改工具集又调 Chrome 工具，会按旧列表执行并报 `unknown tool`，工具描述里已写明这条。
 人类侧：不需要操作；状态存在 `%LOCALAPPDATA%\dsh-chrome-devtools-mcp\tools.json`，删掉它即回到出厂默认。
 
 ## 官方技能（原样带入）

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Chrome DevTools",
+    "description": "Runs Google's Chrome DevTools MCP server inside DSH and keeps its 33 tools out of the prompt until a task needs them. Start with navigation and input (15 tools); call chrome_toolset to turn debugging, network, performance, memory or emulation on and off, and the new tools are callable from the next step. Uses your signed-in Chrome (Chrome 144+, enable chrome://inspect/#remote-debugging once). Page content, console output and network data you inspect are sent to the model; turning the plugin off removes the tools and releases the browser.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "dsh-chrome-devtools-mcp",
+  "version": "2.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Google's Chrome DevTools MCP server inside DSH, with an on-demand tool set: enable only the tool categories a task needs instead of all 33 tools.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp",
+    "chrome-devtools",
+    "browser-automation"
+  ],
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "state",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "vendor"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

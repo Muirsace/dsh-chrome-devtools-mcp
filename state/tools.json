@@ -1,0 +1,9 @@
+{
+  "categoryNavigation": true,
+  "categoryInput": true,
+  "categoryDebugging": false,
+  "categoryNetwork": false,
+  "categoryPerformance": false,
+  "categoryMemory": false,
+  "categoryEmulation": false
+}

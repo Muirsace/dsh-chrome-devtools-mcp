@@ -1,0 +1,68 @@
+# Chrome DevTools for DeepSeek Harness
+
+把谷歌官方的 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 1.14.0
+接进 DSH，并且**按需提供工具**：默认只开 navigation + input 共 15 个，其余类别由模型在需要时用
+`chrome_toolset` 打开，下一步就能调用。
+
+## 特点
+
+- **原生 MCP**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0` 的逐字节副本，运行时零联网。
+- **按需开启**：服务器带 `--config state/tools.json --watchConfig` 启动；改这个文件，服务器原地重载并发出
+  `tools/list_changed`，DSH 的 MCP 客户端随即重新同步工具列表，不重启进程。
+- **自带运行时**：用 DSH 安装目录里的 Node 24（`resources/runtime/primary-runtime`），不依赖本机另装的 Node。
+- **路径自解析**：`cordis.patch.yml` 里的路径在加载时由 DSH 环境推导，没有写死的用户名或盘符。
+
+## 工具类别
+
+| 类别 | 工具数 | 内容 |
+|---|---|---|
+| navigation | 6 | list_pages / navigate_page / new_page / select_page / close_page / wait_for |
+| input | 9 | click / fill / fill_form / hover / drag / press_key / type_text / upload_file / handle_dialog |
+| debugging | 10 | take_snapshot / take_screenshot / console / evaluate_script / css / logpoints / screencast / lighthouse |
+| network | 2 | list_network_requests / get_network_request |
+| performance | 3 | performance_start_trace / performance_stop_trace / performance_analyze_insight |
+| memory | 1 | take_heapsnapshot |
+| emulation | 2 | emulate / resize_page |
+
+预设：`browse` = navigation+input，`inspect` = debugging+network，`perf` = performance+memory，`all` = 全部 33 个。
+
+## 使用
+
+模型侧：`chrome_toolset({ preset: "inspect" })` 或 `chrome_toolset({ enable: ["network"] })`，不带参数返回当前状态。
+人类侧：不需要操作；状态存在 `%LOCALAPPDATA%\dsh-chrome-devtools-mcp\tools.json`，删掉它即回到出厂默认。
+
+## 改浏览器连接方式
+
+默认 `--autoConnect`：接管你已登录的 Chrome，需要 Chrome 144+ 且首次在 `chrome://inspect/#remote-debugging` 打开远程调试。
+想改成“另开一个带独立 profile 的可见 Chrome”，把 `cordis.patch.yml` 里 args 的 `--autoConnect` 换成：
+
+- `--browserUrl` + `http://127.0.0.1:9222`（先用 `--remote-debugging-port=9222` 启动 Chrome）；
+- 或什么都不加（服务器自己启动可见 Chrome，profile 在 `%USERPROFILE%\.cache\chrome-devtools-mcp\chrome-profile`）。
+
+## 安装
+
+```powershell
+# 目录安装（改代码即时生效）
+dsh plugin --profile desktop add D:\dsh-plugins\dsh-chrome-devtools-mcp
+
+# 或 GitHub 安装（私有仓库，需要本机 git 凭据）
+dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
+```
+
+装完在 **Plugins** 页确认该 bundle 已勾选（`install_bundle` 会自动勾选；手工 `pnpm add` 不会）。
+
+## 限制
+
+- 同一时刻只有一个浏览器连接，所有会话共享；工具集状态也是全局的，改了会影响其他会话。
+- 页面内容、控制台、网络数据会作为工具结果发给模型，属于你主动允许的调试数据。
+- 已关 Google 使用统计（`--no-usage-statistics`）；性能工具的 CrUX 外发默认开着。
+- 这是本地包，不自动更新；升级 `chrome-devtools-mcp` 需要替换 `vendor/` 并重新安装。
+
+## 停用
+
+在 **Plugins** 页关掉或移除本插件，`mcp__chrome-devtools__*` 工具立刻消失，浏览器连接释放，
+`%LOCALAPPDATA%\dsh-chrome-devtools-mcp` 也会被清理。
+
+## 许可
+
+本包 MIT。`vendor/chrome-devtools-mcp` 是 Google 的 Apache-2.0 作品，见 `vendor/chrome-devtools-mcp/LICENSE`。

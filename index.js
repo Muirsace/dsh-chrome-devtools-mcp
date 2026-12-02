@@ -29,10 +29,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Provided by the running DeepSeek Harness installation, like the Cordis
-// runtime that loads this module; this package ships no dependencies.
-import Schema from '@deepseek-ai/schemastery'
-
 const PACKAGE = 'chrome-devtools-mcp'
 const SERVER_NAME = 'chrome-devtools'
 const COMMAND_NAME = 'chrome-devtools'
@@ -42,8 +38,7 @@ const FALLBACK_ENTRY = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url))
 const RESTART_TIMEOUT_MS = 60_000
-const DEFAULT_BROWSER_URL = 'http://127.0.0.1:9222'
-const MODES = ['attach', 'endpoint', 'own']
+const DEFAULT_ARGS = ['--no-usage-statistics', '--autoConnect']
 const HELP = [
   '/chrome-devtools status — 当前生效的服务器版本与连接状态',
   '/chrome-devtools check — 查询 npm 上是否有更新的服务器版本',
@@ -51,32 +46,15 @@ const HELP = [
   '/chrome-devtools rollback — 退回到上一个版本',
 ].join('\n')
 
-/**
- * The row's editable configuration. `mode` decides the server's connection
- * arguments, so the Plugins page can switch how DSH reaches Chrome; saving it
- * reloads this row and the manager mounts the server with the new arguments.
- */
-export const Config = Schema.object({
-  mode: Schema.union([
-    Schema.const('attach').description('接管你已登录的 Chrome'),
-    Schema.const('endpoint').description('连接指定端口的远程调试端点'),
-    Schema.const('own').description('由服务器自己启动一个独立 Chrome'),
-  ])
-    .default('attach')
-    .description('浏览器连接方式'),
-  browserUrl: Schema.string()
-    .default(DEFAULT_BROWSER_URL)
-    .description('mode 为 endpoint 时使用的调试地址'),
-})
-
 export const inject = ['commands', 'mcpManager']
 
 export function apply(ctx, config) {
+  const args = Array.isArray(config?.args) ? config.args.map((arg) => String(arg)) : [...DEFAULT_ARGS]
+
   // The manager owns this server, not a statically composed dsh-mcp-client row:
-  // only a server it owns can be rebuilt at runtime, which is what makes both
-  // the version update and a connection-mode change take effect without
-  // reloading the profile.
-  ctx.effect(() => ctx.mcpManager.register(SERVER_NAME, registration(serverArgs(config))))
+  // only a server it owns can be rebuilt at runtime, which is what makes the
+  // update effective without reloading the profile.
+  ctx.effect(() => ctx.mcpManager.register(SERVER_NAME, registration(args)))
 
   ctx.effect(() =>
     ctx.commands.register({
@@ -86,20 +64,6 @@ export function apply(ctx, config) {
       handler: (invocation) => run(ctx, invocation),
     }),
   )
-}
-
-/** The server command line for one connection mode. */
-function serverArgs(config) {
-  const mode = MODES.includes(config?.mode) ? config.mode : 'attach'
-  const base = ['--no-usage-statistics']
-  if (mode === 'attach') return [...base, '--autoConnect']
-  if (mode === 'endpoint') {
-    const url = typeof config?.browserUrl === 'string' && config.browserUrl.trim() !== ''
-      ? config.browserUrl.trim()
-      : DEFAULT_BROWSER_URL
-    return [...base, '--browserUrl', url]
-  }
-  return base
 }
 
 /** The server the manager mounts; `launch.cjs` decides which version it runs. */

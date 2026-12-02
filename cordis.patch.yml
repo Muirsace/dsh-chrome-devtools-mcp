@@ -1,19 +1,13 @@
 # Chrome DevTools MCP for DeepSeek Harness — one row, server managed at runtime.
 #
-# The row below is this package's own plugin. It does three things:
+# The row below is this package's own plugin. It does two things:
 #
 #   1. registers the `chrome-devtools` MCP server with ctx.mcpManager, which
 #      mounts the @deepseek-ai/dsh-mcp-client instance that exposes the tools as
 #      mcp__chrome-devtools__*. Registering rather than composing a static
-#      dsh-mcp-client row is what lets the server be rebuilt on its own after a
-#      version update or a connection-mode change.
-#   2. declares the row's Config (`mode`, `browserUrl`), which turns the
-#      connection method into settings the Plugins page can edit, and picks the
-#      server's connection arguments from them:
-#        attach   --autoConnect                    (the default)
-#        endpoint --browserUrl <browserUrl>
-#        own      (no connection argument; the server starts its own Chrome)
-#   3. adds `/chrome-devtools status|check|update|rollback`, which installs a
+#      dsh-mcp-client row is what lets `/chrome-devtools update` rebuild just
+#      this server after it swaps the version on disk.
+#   2. adds `/chrome-devtools status|check|update|rollback`, which installs a
 #      newer npm release of the server under ~/.dsh/chrome-devtools-mcp and
 #      restarts only that server — this package, its version, and the profile
 #      stay untouched.
@@ -28,10 +22,14 @@
 # tools; the six categories Chrome disables by default (PWA, extensions, network
 # mocks, WebMCP, third-party, WebAuthn) stay off.
 #
-# `--autoConnect` attaches to the Chrome the user already runs, so the
-# remote-debugging toggle has to be enabled once at
-# chrome://inspect/#remote-debugging. Choose another mode in the row's settings
-# on the Plugins page, or by writing `config: { mode: 'own' }` here.
+# `args` is the server's command line. `--autoConnect` attaches to the Chrome the
+# user already runs, so the remote-debugging toggle has to be enabled once at
+# chrome://inspect/#remote-debugging; drop it to let the server start its own
+# Chrome, or replace it with `--browserUrl` and `http://127.0.0.1:9222`.
 - insert:
     - id: chrome-devtools
       name: 'dsh-chrome-devtools-mcp'
+      config:
+        args:
+          - '--no-usage-statistics'
+          - '--autoConnect'

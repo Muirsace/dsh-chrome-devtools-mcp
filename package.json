@@ -1,6 +1,6 @@
 {
   "name": "dsh-chrome-devtools-mcp",
-  "version": "3.3.0",
+  "version": "3.1.2",
   "private": false,
   "type": "module",
   "description": "Google's Chrome DevTools MCP server inside DSH: all 33 default tools, driving the Chrome you are already signed in to, plus a command that hot-updates the server.",
@@ -15,13 +15,11 @@
   "license": "MIT",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
-    "client.js",
     "cordis.patch.yml",
     "locale",
     "docs",
@@ -32,12 +30,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-plugin-manager"
-      ]
     }
   }
 }

@@ -43,16 +43,11 @@
 
 ## 改浏览器连接方式
 
-在 **Plugins** 页打开本插件的 bundle 页，**chrome-devtools** 那一行有「配置」入口，点开就是三种连接方式：
+默认 `--autoConnect`：接管你已登录的 Chrome。想改成"另开一个带独立 profile 的可见 Chrome"，把
+`cordis.patch.yml` 里本插件那一行的 `config.args` 改掉：
 
-| 方式 | 服务器参数 | 说明 |
-|---|---|---|
-| 接管已登录的 Chrome（默认） | `--autoConnect` | 连你正在用的浏览器；需先在 `chrome://inspect/#remote-debugging` 打开远程调试 |
-| 连接指定调试端口 | `--browserUrl <地址>` | 默认 `http://127.0.0.1:9222`；那个 Chrome 必须已用 `--remote-debugging-port` 启动 |
-| 服务器自己启动 Chrome | 无 | 独立 profile 的 Chrome，在 `%USERPROFILE%\.cache\chrome-devtools-mcp\chrome-profile` |
-
-保存后这一行会重新加载，服务器按新方式连接，工具消失 1–3 秒后回来。也可以在 `cordis.patch.yml` 里直接写
-`config: { mode: 'own' }`。
+- `--browserUrl` + `http://127.0.0.1:9222`（先用 `--remote-debugging-port=9222` 启动 Chrome）；
+- 或什么都不加（服务器自己启动可见 Chrome，profile 在 `%USERPROFILE%\.cache\chrome-devtools-mcp\chrome-profile`）。
 
 ## 更新内置服务器
 

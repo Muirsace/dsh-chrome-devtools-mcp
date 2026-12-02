@@ -45,6 +45,24 @@ const PRESETS = {
   all: CATEGORIES.map((category) => category.name),
 }
 
+/**
+ * Shipped default. Cached input costs a fiftieth of uncached input on DeepSeek, so
+ * carrying all 33 tool definitions costs far less than the cache miss one category
+ * switch causes: everything on, and narrow only when context is the constraint.
+ */
+const DEFAULT_PRESET = 'all'
+
+/** The config a pre-2.4.0 install wrote; a file still equal to it is migrated once. */
+const LEGACY_DEFAULT = {
+  categoryNavigation: true,
+  categoryInput: true,
+  categoryDebugging: false,
+  categoryNetwork: false,
+  categoryPerformance: false,
+  categoryMemory: false,
+  categoryEmulation: false,
+}
+
 /** One tool per category, used to observe when the MCP client has re-synced. */
 const PROBE = {
   navigation: 'mcp__chrome-devtools__navigate_page',
@@ -67,11 +85,12 @@ let statePath
 let mounts = 0
 
 const description = [
-  'Turn Chrome DevTools tool categories on or off. Only enabled categories are sent to you, so enable what the task needs and disable it when done.',
+  'Turn Chrome DevTools tool categories on or off. All 33 tools are on by default; narrowing the set is optional and only worth it when context is the constraint. A change reaches you on the next step, so never call a Chrome tool in the same step as this one: that step still sees the old list and fails with "unknown tool".',
   `Categories: ${CATEGORIES.map((c) => `${c.name} ${c.count} (${c.use})`).join('; ')}.`,
   'Presets: browse = navigation+input; inspect = debugging+network; perf = performance+memory; all = everything.',
-  `Default: ${PRESETS.browse.join('+')} (${PRESETS.browse.reduce((n, name) => n + COUNTS[name], 0)} of ${TOTAL}).`,
-  'Call with no arguments for the current state. A change reaches you on the next step, so never call a Chrome tool in the same step as this one: that step still sees the old list and fails with "unknown tool".',
+  `Default: ${DEFAULT_PRESET} (${PRESETS[DEFAULT_PRESET].reduce((n, name) => n + COUNTS[name], 0)} of ${TOTAL}).`,
+  'Screenshot, heap snapshot, trace and screencast outputs, and upload_file, reach only the OS temp directory (for example %TEMP% on Windows): a workspace path fails with "Access denied".',
+  'Call with no arguments for the current state.',
 ].join('\n')
 
 const parameters = {
@@ -114,6 +133,26 @@ const output = {
 }
 
 /**
+ * 2.4.0 changed the shipped default from browse to all. A config that still holds
+ * the old default is migrated once, and a stamp prevents touching it again, so a
+ * later deliberate choice survives upgrades.
+ */
+function migrateDefaults(stateDir, configPath) {
+  const stamp = path.join(stateDir, '.defaults')
+  if (existsSync(stamp)) return
+  try {
+    const current = JSON.parse(readFileSync(configPath, 'utf8'))
+    const untouched =
+      CATEGORIES.every((category) => current[category.flag] === LEGACY_DEFAULT[category.flag]) &&
+      Object.keys(current).length === CATEGORIES.length
+    if (untouched) writeFileSync(configPath, readFileSync(SHIPPED_STATE, 'utf8'), 'utf8')
+  } catch {
+    // A hand-edited or unreadable config is left alone.
+  }
+  writeFileSync(stamp, `${PACKAGE_VERSION}\n`, 'utf8')
+}
+
+/**
  * Copies the vendored server and seeds the config file under `stateDir`.
  * Returns the config path the server watches.
  */
@@ -136,6 +175,7 @@ function stage(stateDir) {
   writeFileSync(path.join(stateDir, SENTINEL), 'owned by dsh-chrome-devtools-mcp\n', 'utf8')
   const configPath = path.join(stateDir, 'tools.json')
   if (!existsSync(configPath)) writeFileSync(configPath, readFileSync(SHIPPED_STATE, 'utf8'), 'utf8')
+  migrateDefaults(stateDir, configPath)
   return configPath
 }
 

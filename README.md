@@ -1,14 +1,16 @@
 # Chrome DevTools for DeepSeek Harness
 
 把谷歌官方的 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 1.14.0
-接进 DSH，并且**按需提供工具**：默认只开 navigation + input 共 15 个，其余类别由模型在需要时用
-`chrome_toolset` 打开，下一步就能调用。
+接进 DSH：**默认 33 个工具全开**，需要省上下文时再用 `chrome_toolset` 收窄到某一类，下一步就能切换。
 
 ## 特点
 
 - **原生 MCP**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0` 的逐字节副本，运行时零联网。
-- **按需开启**：服务器带 `--config state/tools.json --watchConfig` 启动；改这个文件，服务器原地重载并发出
-  `tools/list_changed`，DSH 的 MCP 客户端随即重新同步工具列表，不重启进程。
+- **默认全开**：DeepSeek 的缓存命中价是未命中的 1/50，静态携带 33 个工具定义每轮只多花约 $0.00002，
+  而切换一次工具集会让整段前缀缓存失效（前缀 20k 时约 $0.003，相当于 160 多轮的差价）。所以默认全开、
+  把开关留作"省上下文"的手段，而不是"省钱"的手段。
+- **热切换**：服务器带 `--config state/tools.json --watchConfig` 启动；改这个文件，服务器原地重载并发出
+  `tools/list_changed`，DSH 的 MCP 客户端随即重新同步工具列表，不重启进程；切换从下一步生效。
 - **自带运行时**：用 DSH 安装目录里的 Node 24（`resources/runtime/primary-runtime`），不依赖本机另装的 Node。
 - **路径自解析**：`cordis.patch.yml` 里的路径在加载时由 DSH 环境推导，没有写死的用户名或盘符。
 
@@ -24,13 +26,15 @@
 | memory | 1 | take_heapsnapshot |
 | emulation | 2 | emulate / resize_page |
 
-预设：`browse` = navigation+input，`inspect` = debugging+network，`perf` = performance+memory，`all` = 全部 33 个。
+预设：`browse` = navigation+input，`inspect` = debugging+network，`perf` = performance+memory，`all` = 全部 33 个（默认）。
 
 ## 使用
 
-模型侧：`chrome_toolset({ preset: "inspect" })` 或 `chrome_toolset({ enable: ["network"] })`，不带参数返回当前状态。
+模型侧：默认 33 个工具都在，一般什么都不用做。只在上下文吃紧时才收窄：`chrome_toolset({ preset: "browse" })`
+或 `chrome_toolset({ disable: ["memory", "emulation"] })`，不带参数返回当前状态。
 **改完的下一步才生效**：同一步里既改工具集又调 Chrome 工具，会按旧列表执行并报 `unknown tool`，工具描述里已写明这条。
-人类侧：不需要操作；状态存在 `%LOCALAPPDATA%\dsh-chrome-devtools-mcp\tools.json`，删掉它即回到出厂默认。
+人类侧：不需要操作；状态存在 `%LOCALAPPDATA%\dsh-chrome-devtools-mcp\tools.json`，删掉它即回到出厂默认（全开）。
+从 2.3.0 升级时，如果配置文件仍是旧的"只开 navigation+input"默认值，会**一次性**迁移成全开；之后你自己改的选择不会被覆盖。
 
 ## 改浏览器连接方式
 

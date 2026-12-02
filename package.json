@@ -1,6 +1,6 @@
 {
   "name": "dsh-chrome-devtools-mcp",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": false,
   "type": "module",
   "description": "Google's Chrome DevTools MCP server inside DSH, with an on-demand tool set plus Google's eight agent skills loaded natively.",

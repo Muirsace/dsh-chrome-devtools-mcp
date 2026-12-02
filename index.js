@@ -38,7 +38,7 @@ const CATEGORIES = [
   { name: 'debugging', flag: 'categoryDebugging', count: 10, use: 'snapshot, screenshot, console, evaluate_script, css, logpoints, screencast, lighthouse' },
   { name: 'network', flag: 'categoryNetwork', count: 2, use: 'list network requests, inspect one request' },
   { name: 'performance', flag: 'categoryPerformance', count: 3, use: 'performance traces and insights' },
-  { name: 'memory', flag: 'categoryMemory', count: 1, use: 'heap snapshot' },
+  { name: 'memory', flag: 'categoryMemory', count: 1, use: 'heap snapshot; the advanced --memoryDebugging tools are not enabled' },
   { name: 'emulation', flag: 'categoryEmulation', count: 2, use: 'device and viewport emulation' },
 ]
 
@@ -74,6 +74,7 @@ const description = [
   'Turn Chrome DevTools tool categories on or off. Only enabled categories are sent to you, so enable what the task needs and disable it when done.',
   `Categories: ${CATEGORIES.map((c) => `${c.name} ${c.count} (${c.use})`).join('; ')}.`,
   'Presets: browse = navigation+input; inspect = debugging+network; perf = performance+memory; all = everything.',
+  'The bundled Chrome skills are written for all 33 tools, so enable the categories a skill uses before following it.',
   `Default: ${PRESETS.browse.join('+')} (${PRESETS.browse.reduce((n, name) => n + COUNTS[name], 0)} of ${TOTAL}).`,
   'Call with no arguments for the current state. Changes apply immediately, to the next step of this turn.',
 ].join('\n')

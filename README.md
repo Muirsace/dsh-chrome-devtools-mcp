@@ -88,6 +88,8 @@ dsh plugin --profile desktop add D:\study\workspace\dsh-chrome-devtools-mcp
 - 同一时刻只有一个浏览器连接，所有会话共享；工具集状态也是全局的，改了会影响其他会话。
 - 页面内容、控制台、网络数据会作为工具结果发给模型，属于你主动允许的调试数据。
 - 已关 Google 使用统计（`--no-usage-statistics`）；性能工具的 CrUX 外发默认开着。
+- 未启用 `--memoryDebugging`：memory 类别只有 `take_heapsnapshot`，官方的堆快照比对/支配树等二进制分析工具不存在（`memory-leak-debugging` 技能会先检查、再报不可用）。
+- 官方 8 个技能按「33 个工具都在」写；本插件默认 15 个，`chrome_toolset` 的描述里已提示「按技能用到什么先开什么」。
 - 这是本地包，不自动更新；升级 `chrome-devtools-mcp` 需要替换 `vendor/` 并重新安装。
 
 ## 停用

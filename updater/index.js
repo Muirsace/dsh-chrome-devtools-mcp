@@ -36,7 +36,9 @@ const REGISTRY = 'https://registry.npmjs.org'
 /** The layout every published build so far has used, as a last resort. */
 const FALLBACK_ENTRY = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js')
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
-const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url))
+// This file is the `dsh-chrome-devtools-mcp/updater` subpath plugin, so the
+// package root — where vendor/ lives — is one directory up.
+const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const RESTART_TIMEOUT_MS = 60_000
 const DEFAULT_ARGS = ['--no-usage-statistics', '--autoConnect']
 const HELP = [

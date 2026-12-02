@@ -1,6 +1,8 @@
 # Chrome DevTools MCP for DeepSeek Harness — one row, server managed at runtime.
 #
-# The row below is this package's own plugin. It does two things:
+# The row below names this package's `updater` subpath plugin, which is why the
+# bundle's page lists it under its own title and description instead of repeating
+# the bundle's. It does two things:
 #
 #   1. registers the `chrome-devtools` MCP server with ctx.mcpManager, which
 #      mounts the @deepseek-ai/dsh-mcp-client instance that exposes the tools as
@@ -28,7 +30,7 @@
 # Chrome, or replace it with `--browserUrl` and `http://127.0.0.1:9222`.
 - insert:
     - id: chrome-devtools
-      name: 'dsh-chrome-devtools-mcp'
+      name: 'dsh-chrome-devtools-mcp/updater'
       config:
         args:
           - '--no-usage-statistics'

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Chrome DevTools updater",
+    "description": "Adds the /chrome-devtools command to the bundled Chrome DevTools MCP server: status, check, update, rollback. It fetches a newer npm release, verifies its published sha512, unpacks it into ~/.dsh/chrome-devtools-mcp, and rebuilds only that MCP server — the bundle and profile stay untouched, and a switch whose server cannot connect rolls back. It opens no browser connection and registers no MCP tools itself."
+  }
+}

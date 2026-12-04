@@ -7,8 +7,7 @@
  * start-up the launcher picks the server to run:
  *
  *   state.json names a version, and that version's directory still holds a
- *   runnable entry point  ->  `${DSH_CHROME_DEVTOOLS_HOME:-<package>/.data}`
- *                             `/versions/<version>/`
+ *   runnable entry point  ->  `<package>/.data/versions/<version>/`
  *   otherwise             ->  the copy shipped in this package
  *
  * So a server update rewrites one JSON file, and a deleted, corrupt, or
@@ -36,8 +35,6 @@ const FALLBACK_ENTRY = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/
 
 function dataHome() {
-  const configured = process.env.DSH_CHROME_DEVTOOLS_HOME
-  if (typeof configured === 'string' && configured.trim() !== '') return configured.trim()
   return path.join(__dirname, '..', '.data')
 }
 
@@ -88,6 +85,11 @@ function selectedEntry() {
   process.stderr.write(`launch: ${version} is selected but ${root} has no runnable entry; starting the bundled server\n`)
   return bundledEntry()
 }
+
+// The server checks npm for a newer release at start-up and caches the answer
+// under ~/.cache unless this is set. The /chrome-devtools update command owns
+// that check, and the package keeps all of its own state beside itself.
+process.env.CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS = '1'
 
 const entry = selectedEntry()
 process.argv[1] = entry

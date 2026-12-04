@@ -19,7 +19,7 @@
  *
  * State lives inside the package, so removing the bundle removes it too:
  *
- *   <package>/.data            (or $DSH_CHROME_DEVTOOLS_HOME when set)
+ *   <package>/.data
  *     state.json               { currentVersion, previousVersion, updatedAt }
  *     versions/<version>/      one full npm package per installed version
  *
@@ -208,8 +208,7 @@ const failure = (text) => ({ kind: 'error', text })
 
 // ---------------------------------------------------------------- file layout
 
-const dataHome = () =>
-  process.env.DSH_CHROME_DEVTOOLS_HOME?.trim() || path.join(PACKAGE_ROOT, '.data')
+const dataHome = () => path.join(PACKAGE_ROOT, '.data')
 const statePath = () => path.join(dataHome(), 'state.json')
 const versionsDir = () => path.join(dataHome(), 'versions')
 const versionDir = (version) => path.join(versionsDir(), version)
@@ -351,7 +350,9 @@ async function entryVersion(root, signal) {
   const result = await exec(runtime.file, [entry, '--version'], {
     timeoutMs: 30_000,
     signal,
-    env: runtime.env,
+    // The entry runs its own start-up update check before parsing `--version`,
+    // which would write a cache file outside the package.
+    env: { ...runtime.env, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1' },
   })
   if (result.timedOut) throw new Error(`新版本在 30 秒内没有响应 --version：${outputSummary(result)}`)
   if (result.aborted) throw new Error('已取消')

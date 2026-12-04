@@ -11,6 +11,12 @@
  *   /chrome-devtools update [version]    install it, then restart the MCP server
  *   /chrome-devtools rollback            go back to the previous version
  *
+ * Every working command answers before its operation settles and reports the
+ * outcome as a second command row in the same Session. A command result renders
+ * only once its handler settles, so a 20–60 s update — or any slow round trip —
+ * would otherwise look like nothing happened. Both rows are ordinary
+ * `command/run` … `command/done` pairs; the model sees neither.
+ *
  * State lives outside the package so reinstalling the bundle keeps it:
  *
  *   $DSH_CHROME_DEVTOOLS_HOME or ~/.dsh/chrome-devtools-mcp
@@ -86,34 +92,115 @@ function registration(args) {
 }
 
 let busy = false
+/** The outcome waiting for its own command row. Filled and consumed one at a time. */
+let pendingReceipt = null
+/** Serializes report rows so two Sessions cannot swap their receipts. */
+let reportQueue = Promise.resolve()
+
+/** What the user sees the instant a command is accepted, before any work starts. */
+const ACK = {
+  status: () => '已开始查询服务器状态，结果随后出现。',
+  check: () => '已开始查询 npm 上的最新稳定版，结果随后出现。',
+  update: (rest) =>
+    `已开始更新${rest.length > 0 ? `到 ${rest}` : '到 npm 上的最新稳定版'}：查版本、下载、校验、解压、重启服务器，通常 20–60 秒。完成后这里会出现一条结果，期间可以继续做别的事。`,
+  rollback: () => '已开始回滚到上一版本：切换指针并重启服务器，通常几秒。完成后这里会出现一条结果。',
+}
 
 async function run(ctx, invocation) {
-  const [subcommand = 'status', argument] = invocation.rawInput.trim().split(/\s+/).filter(Boolean)
+  const { subcommand, rest } = parseInput(invocation.rawInput)
+
+  // The outcome of an acknowledged operation arrives as its own command line.
+  // `done` / `failed` take no argument: the text comes from the receipt slot, so
+  // the echoed command line does not repeat the whole result.
+  if (subcommand === 'done' || subcommand === 'failed') {
+    const receipt = pendingReceipt
+    pendingReceipt = null
+    if (receipt === null) return failure('没有待报告的结果')
+    return subcommand === 'done' ? success(receipt.text) : failure(receipt.text)
+  }
+
+  if (subcommand === 'help') return success(HELP)
+  if (!Object.hasOwn(ACK, subcommand)) {
+    return failure(`未知的子命令 "${subcommand}"。\n${HELP}`)
+  }
+
   const exclusive = subcommand === 'update' || subcommand === 'rollback'
-  if (exclusive && busy) return failure('已有一个更新操作在进行，等它结束后再试。')
-  if (exclusive) busy = true
+  if (exclusive) {
+    if (busy) return failure('已有一个更新操作在进行，等它结束后再试。')
+    busy = true
+  }
+
+  void finish(ctx, invocation.agent, subcommand, rest)
+  return success(ACK[subcommand](rest))
+}
+
+/** Split `rawInput` into its subcommand token and the verbatim remainder. */
+function parseInput(rawInput) {
+  const text = rawInput.replace(/^\s+/, '')
+  const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(text)
+  if (match === null) return { subcommand: 'status', rest: '' }
+  return { subcommand: match[1], rest: (match[2] ?? '').replace(/\s+$/, '') }
+}
+
+/**
+ * Run the acknowledged command to completion, detached from the dispatching UI
+ * request: a closed page or a browser timeout must not abort a download or leave
+ * the pointer half-switched. The result is reported afterwards.
+ */
+async function finish(ctx, agent, subcommand, rest) {
+  let text
+  let failed = false
   try {
     switch (subcommand) {
       case 'status':
-        return success(await status(ctx))
+        text = await status(ctx)
+        break
       case 'check':
-        return success(await check(invocation.signal))
+        text = await check(undefined)
+        break
       case 'update':
-        return success(await update(ctx, invocation.signal, argument))
+        text = await update(ctx, undefined, rest.length > 0 ? rest : undefined)
+        break
       case 'rollback':
-        return success(await rollback(ctx, invocation.signal))
-      case 'help':
-        return success(HELP)
-      default:
-        return failure(`未知的子命令 "${subcommand}"。\n${HELP}`)
+        text = await rollback(ctx, undefined)
+        break
     }
   } catch (error) {
-    return failure(`Chrome DevTools 操作失败：${messageOf(error)}`)
+    text = `Chrome DevTools 操作失败：${messageOf(error)}`
+    failed = true
   } finally {
-    if (exclusive) busy = false
+    if (subcommand === 'update' || subcommand === 'rollback') busy = false
   }
+  await report(ctx, agent, text, failed)
 }
 
+const REPORT_TIMEOUT_MS = 10_000
+
+/**
+ * Append the outcome as its own command row in the Session that started the
+ * operation. `execute` writes an ordinary `command/run` … `command/done` pair,
+ * so the result renders like any other command and survives reloads. A closed
+ * Session or a disposed agent drops its receipt; the operation itself already
+ * finished, so there is nothing to retry.
+ */
+function report(ctx, agent, text, failed) {
+  reportQueue = reportQueue
+    .then(async () => {
+      pendingReceipt = { text, failed }
+      try {
+        await ctx.commands.execute(
+          agent,
+          `/chrome-devtools ${failed ? 'failed' : 'done'}`,
+          [],
+          AbortSignal.timeout(REPORT_TIMEOUT_MS),
+        )
+      } finally {
+        pendingReceipt = null
+      }
+    })
+    .catch(() => {})
+  return reportQueue
+}
 const success = (text) => ({ kind: 'success', text })
 const failure = (text) => ({ kind: 'error', text })
 

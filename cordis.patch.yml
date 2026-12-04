@@ -10,9 +10,10 @@
 #      dsh-mcp-client row is what lets `/chrome-devtools update` rebuild just
 #      this server after it swaps the version on disk.
 #   2. adds `/chrome-devtools status|check|update|rollback`, which installs a
-#      newer npm release of the server under ~/.dsh/chrome-devtools-mcp and
+#      newer npm release of the server under `<package>/.data/versions` and
 #      restarts only that server — this package, its version, and the profile
-#      stay untouched.
+#      stay untouched. Keeping that state inside the package is what makes
+#      removing the plugin leave nothing behind.
 #
 # The server itself is Google's npm chrome-devtools-mcp build, vendored under
 # vendor/chrome-devtools-mcp, started through vendor/launch.cjs. The launcher

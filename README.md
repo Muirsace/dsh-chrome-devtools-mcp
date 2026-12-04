@@ -6,7 +6,7 @@
 服务器自己还会**热更新**：一条命令从 npm 取最新的稳定版，换上、重启、验证，插件包和 profile 都不动。
 而卸载时，插件目录连同下载过的版本一起被删掉，**不留任何文件**。
 
-| | |
+| 项目 | 值 |
 |---|---|
 | 服务器 | `chrome-devtools-mcp`，Google 官方 npm 包 |
 | 接入方式 | 原生 MCP，由 `ctx.mcpManager` 托管，stdio 直连 |
@@ -33,7 +33,7 @@ chrome-devtools-mcp（Google 原版，未打补丁）
 你的 Chrome
 ```
 
-插件只做三件事，都在 `updater/index.js` 里：
+插件本身只做三件事（入口 `updater/index.js`）：
 
 1. **注册**：向 `ctx.mcpManager` 注册一个 `chrome-devtools` 服务器条目，DSH 的 mcp-client 把它挂载成工具。
    选用注册而不是静态配置行，是为了让更新后能单独重建这一个服务器，而不必重载整个 profile。
@@ -41,7 +41,7 @@ chrome-devtools-mcp（Google 原版，未打补丁）
    所以更新失败不会让服务器彻底起不来。
 3. **给命令**：注册 `/chrome-devtools`，走 DSH 的 slash command 通道——不发给模型，也不占工具列表。
 
-启动命令行与 hot path 无关，始终是：
+启动命令行永远不变：
 
 ```text
 <DSH 自带 node> vendor/launch.cjs --no-usage-statistics --autoConnect
@@ -84,6 +84,12 @@ dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 /chrome-devtools update
 ```
 
+需要钉住某个版本时在命令后写版本号（默认不写，跟 `latest`）：
+
+```text
+/chrome-devtools update 1.15.0
+```
+
 回退到上一个版本：
 
 ```text
@@ -111,7 +117,7 @@ dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 
 - **只认 npm 的 `latest`（稳定版）**，不装预发布；要指定版本只能显式写版本号。
 - **不调用 `npm` / `pnpm` 命令**，也不需要 npm 账号：取包、校验、解压全部在 Node 里完成。
-  整个更新路径唯一的外部程序是系统 `tar`（Windows 10+ 自带）。
+  除 DSH 自带的 Node 外，整个更新路径唯一的外部程序是系统 `tar`（Windows 10+ 自带）。
 - **不执行上游的任何脚本**，只解压文件并运行服务器本体；解压时拒绝符号链接和特殊文件。
 - **随包版本始终可退**：删掉包内的 `.data/`，下一次启动就等于回到随包的 1.14.0。
 - 结束时顺带清掉上次被强杀留下的临时文件（根目录的 `server-*.tgz`、`versions/*.staging-*`），
@@ -156,7 +162,7 @@ dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 
 按你的要求保留的只有 DSH 自己的日志和已产生的会话记录——那是 DSH 的，不属于插件。
 
-**停用**（在 Plugins 页取消勾选）只卸载插件，包内 `.data/` 保留，重新启用后接着用；
+**停用**（在 Plugins 页取消勾选）只是不再加载插件，包内 `.data/` 原样保留，重新启用后接着用；
 **移除**才连目录一起删。两者都不需要你手动清理。
 
 ## 开发与发版

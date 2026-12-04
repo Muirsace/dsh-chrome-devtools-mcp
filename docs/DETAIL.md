@@ -25,6 +25,6 @@ Go back to the previous version:
 ```
 
 What an update does: reads the release, downloads the tarball, verifies npm's published sha512, unpacks it into
-`~/.dsh/chrome-devtools-mcp/versions/<version>`, runs `--version` with the bundled Node, writes `state.json`
+the package's `.data/versions/<version>`, runs `--version` with the bundled Node, writes `state.json`
 atomically, restarts only this MCP server with `mcpManager.restart('chrome-devtools')`, and reports the tool count.
 **A switch whose server cannot connect rolls back** to the previous version and restarts again.

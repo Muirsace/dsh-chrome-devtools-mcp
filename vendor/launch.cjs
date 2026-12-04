@@ -7,7 +7,7 @@
  * start-up the launcher picks the server to run:
  *
  *   state.json names a version, and that version's directory still holds a
- *   runnable entry point  ->  `${DSH_CHROME_DEVTOOLS_HOME:-~/.dsh/chrome-devtools-mcp}`
+ *   runnable entry point  ->  `${DSH_CHROME_DEVTOOLS_HOME:-<package>/.data}`
  *                             `/versions/<version>/`
  *   otherwise             ->  the copy shipped in this package
  *
@@ -28,7 +28,6 @@
 'use strict'
 
 const fs = require('node:fs')
-const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
@@ -39,7 +38,7 @@ const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/
 function dataHome() {
   const configured = process.env.DSH_CHROME_DEVTOOLS_HOME
   if (typeof configured === 'string' && configured.trim() !== '') return configured.trim()
-  return path.join(os.homedir(), '.dsh', 'chrome-devtools-mcp')
+  return path.join(__dirname, '..', '.data')
 }
 
 /** The runnable entry point of one extracted package, or undefined. */

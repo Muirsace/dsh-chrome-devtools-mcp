@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Chrome DevTools 更新器",
-    "description": "为随包的 Chrome DevTools MCP 服务器提供 /chrome-devtools 命令：status、check、update、rollback。它从 npm 取新版本、校验发布的 sha512、解压到 ~/.dsh/chrome-devtools-mcp，然后只重建那一个 MCP 服务器——插件包与 profile 不变，切换后连不上会自动回滚。它自己不做浏览器连接，也不注册任何 MCP 工具。"
+    "description": "为随包的 Chrome DevTools MCP 服务器提供 /chrome-devtools 命令：status、check、update、rollback。它从 npm 取新版本、校验发布的 sha512、解压到插件包内的 .data，然后只重建那一个 MCP 服务器——插件包与 profile 不变，切换后连不上会自动回滚。它自己不做浏览器连接，也不注册任何 MCP 工具。"
   }
 }

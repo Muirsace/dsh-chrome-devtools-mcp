@@ -17,21 +17,21 @@
  * would otherwise look like nothing happened. Both rows are ordinary
  * `command/run` … `command/done` pairs; the model sees neither.
  *
- * State lives outside the package so reinstalling the bundle keeps it:
+ * State lives inside the package, so removing the bundle removes it too:
  *
- *   $DSH_CHROME_DEVTOOLS_HOME or ~/.dsh/chrome-devtools-mcp
- *     state.json            { currentVersion, previousVersion, updatedAt }
- *     versions/<version>/   one full npm package per installed version
+ *   <package>/.data            (or $DSH_CHROME_DEVTOOLS_HOME when set)
+ *     state.json               { currentVersion, previousVersion, updatedAt }
+ *     versions/<version>/      one full npm package per installed version
  *
- * `launch.cjs` reads `currentVersion`; nothing in the plugin package changes, and
- * deleting the state directory falls back to the server shipped in the package.
+ * `launch.cjs` reads `currentVersion`; nothing else in the package changes, and
+ * deleting `.data` falls back to the server shipped in the package. A reinstall
+ * or upgrade replaces the package directory and therefore discards it as well.
  */
 
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -86,8 +86,10 @@ function registration(args) {
     command: runtime.file,
     args: [path.join(PACKAGE_ROOT, 'vendor', 'launch.cjs'), ...args],
     startupTimeoutMs: RESTART_TIMEOUT_MS,
+    // The server checks npm for a newer release at start-up and caches the
+    // answer under ~/.cache; the update command owns that check instead.
+    env: { ...runtime.env, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1' },
   }
-  if (runtime.env) entry.env = runtime.env
   return entry
 }
 
@@ -207,7 +209,7 @@ const failure = (text) => ({ kind: 'error', text })
 // ---------------------------------------------------------------- file layout
 
 const dataHome = () =>
-  process.env.DSH_CHROME_DEVTOOLS_HOME?.trim() || path.join(os.homedir(), '.dsh', 'chrome-devtools-mcp')
+  process.env.DSH_CHROME_DEVTOOLS_HOME?.trim() || path.join(PACKAGE_ROOT, '.data')
 const statePath = () => path.join(dataHome(), 'state.json')
 const versionsDir = () => path.join(dataHome(), 'versions')
 const versionDir = (version) => path.join(versionsDir(), version)

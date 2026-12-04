@@ -25,6 +25,6 @@
 ```
 
 一次更新做的事：查版本 → 下载 tarball → 校验 npm 公布的 sha512 → 解压到
-`~/.dsh/chrome-devtools-mcp/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
+插件包内的 `.data/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
 原子写 `state.json` → `mcpManager.restart('chrome-devtools')` 只重启这一个服务器 → 确认连上并报告工具数。
 **切换后连不上会自动回滚**到上一个版本并再次重启。

@@ -33,7 +33,7 @@
 ```
 
 一次更新做的事：查版本 → 下载 tarball → 校验 npm 公布的 sha512 → 解压到
-`~/.dsh/chrome-devtools-mcp/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
+插件包内的 `.data/versions/<版本>` → 用随包的 Node 跑一次 `--version` 确认能启动 →
 原子写 `state.json` → `mcpManager.restart('chrome-devtools')` 只重启这一个服务器 → 确认连上并报告工具数。
 **切换后连不上会自动回滚**到上一个版本并再次重启。
 
@@ -41,7 +41,7 @@
 
 - **服务器随包，可原地更新**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0`
   的逐字节副本。`/chrome-devtools update` 从 npm 取新版本、校验 sha512、装到
-  `~/.dsh/chrome-devtools-mcp/versions/`，然后只重启 MCP 服务器 —— 插件包、版本号、profile 都不变。
+  插件包内的 `.data/versions/`，然后只重启 MCP 服务器 —— 插件包、版本号、profile 都不变。
 - **原生 MCP**：`vendor/chrome-devtools-mcp` 是 npm 上 `chrome-devtools-mcp@1.14.0` 的逐字节副本；
   服务器本身运行时不联网，只有你主动执行 `check` / `update` 时才访问 npm。
 - **默认即全量**：不传任何 `--category*` 参数，服务器开启它默认的 7 个类别；Chrome 默认关闭的 6 个类别
@@ -88,7 +88,7 @@
 
 - 启动入口是 `vendor/launch.cjs`：它读 `state.json` 决定跑哪份服务器，没有状态、状态损坏、目录缺失时
   都回落到随包版本，所以服务器不会因为更新失败而彻底起不来。
-- 只保留当前 + 上一版（各约 11 MB），更旧的自动删除；删掉整个 `~/.dsh/chrome-devtools-mcp/`
+- 只保留当前 + 上一版（各约 11 MB），更旧的自动删除；删掉包内的 `.data/`
   就等于回到随包版本。
 - 每次 `update` 开头会清掉上次中断（强杀、断电）留下的临时文件：根目录的 `server-*.tgz` 和
   `versions/*.staging-*`。只清超过 10 分钟的，避免误删另一个正在进行的更新。
@@ -126,6 +126,8 @@ dsh plugin --profile desktop add github:Muirsace/dsh-chrome-devtools-mcp
 ## 停用
 
 在 **Plugins** 页关掉或移除本插件，`mcp__chrome-devtools__*` 工具立刻消失，浏览器连接释放。
+
+关掉（停用）只卸载插件，包内 `.data/` 保留；移除插件时目录随包一起删除，不留下任何插件自己的文件。
 
 ## 许可
 
